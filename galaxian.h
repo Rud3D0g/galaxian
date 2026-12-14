@@ -141,6 +141,7 @@ typedef struct {
     char sInitials[4];
     int iInitialSlot;
     int iLetter;
+    float fRingPos;         /* smoothly animated ring position */
 } Game;
 
 bool initGame(Game *pGame);

@@ -694,6 +694,7 @@ static void start_initials(Game *pGame)
     pGame->sInitials[3] = 0;
     pGame->iInitialSlot = 0;
     pGame->iLetter = 0;
+    pGame->fRingPos = 0.0f;
 }
 
 static void leave_gameover(Game *pGame)
@@ -1408,6 +1409,19 @@ void updateGame(Game *pGame)
 
     update_starfield(pGame, fDt);
 
+    /* Smoothly rotate the initials ring toward the selected letter */
+    if (pGame->eMode == MODE_INITIALS) {
+        float fDelta = (float)pGame->iLetter - pGame->fRingPos;
+        while (fDelta > 13.0f)
+            fDelta -= 26.0f;
+        while (fDelta < -13.0f)
+            fDelta += 26.0f;
+        float fStep = fDt * 10.0f;
+        if (fStep > 1.0f)
+            fStep = 1.0f;
+        pGame->fRingPos += fDelta * fStep;
+    }
+
     if (pGame->eMode == MODE_GAMEOVER && iNow - pGame->iModeTimer > GAMEOVER_TIME)
         leave_gameover(pGame);
 
@@ -1699,6 +1713,47 @@ static void draw_text_spiral(SDL_Renderer *pRenderer, const char *sText, int iY,
     }
 }
 
+/* Stable title with each character drifting on its own little orbit,
+ * like the aliens bobbing in the swarm. */
+static void draw_title_wobble(SDL_Renderer *pRenderer, const char *sText, int iY,
+                             int iScale, SDL_Color color, Uint32 iNow)
+{
+    int iX = (SCREEN_WIDTH - text_width(sText, iScale)) / 2;
+
+    for (int iI = 0; sText[iI]; iI++) {
+        char sCh[2] = { sText[iI], 0 };
+        float fDy = sinf(iNow * 0.006f + iI * 0.8f) * 4.0f;
+        float fDx = sinf(iNow * 0.004f + iI * 1.3f) * 2.0f;
+        draw_text(pRenderer, sCh, iX + (int)fDx, iY + (int)fDy, iScale, color);
+        iX += 6 * iScale;
+    }
+}
+
+static void draw_text_scaled(SDL_Renderer *pRenderer, const char *sText,
+                             float fX, float fY, float fScale, SDL_Color color)
+{
+    SDL_SetRenderDrawColor(pRenderer, color.r, color.g, color.b, 255);
+
+    int iPx = (int)(fScale + 0.5f);
+    if (iPx < 1)
+        iPx = 1;
+
+    for (const char *sP = sText; *sP; sP++, fX += 6.0f * fScale) {
+        const unsigned char *aRows = glyph_rows(*sP);
+        if (!aRows)
+            continue;
+        for (int iJ = 0; iJ < 7; iJ++) {
+            for (int iI = 0; iI < 5; iI++) {
+                if (aRows[iJ] & (1 << (4 - iI))) {
+                    SDL_Rect rectP = { (int)(fX + iI * fScale),
+                                       (int)(fY + iJ * fScale), iPx, iPx };
+                    SDL_RenderFillRect(pRenderer, &rectP);
+                }
+            }
+        }
+    }
+}
+
 static void draw_highscore_table(SDL_Renderer *pRenderer, const Game *pGame)
 {
     SDL_Color yellow = { 255, 225, 80, 255 };
@@ -1731,19 +1786,48 @@ static void draw_initials_screen(SDL_Renderer *pRenderer, const Game *pGame, Uin
     snprintf(sBuf, sizeof sBuf, "SCORE %d", pGame->iScore);
     draw_text_centered(pRenderer, sBuf, 170, 3, white);
 
-    /* Letter ring: the letter at the top is the selected one */
+    /* Letter ring: the letter at the top is the selected one. The ring
+     * position is animated, and each letter zooms with its closeness using
+     * a steep logarithmic falloff. */
     float fCx = SCREEN_WIDTH / 2.0f;
     float fCy = 520.0f;
     float fRadius = 230.0f;
     for (int iL = 0; iL < 26; iL++) {
-        float fAngle = -PI / 2.0f + (iL - pGame->iLetter) * (2.0f * PI / 26.0f);
-        int iScale = (iL == pGame->iLetter) ? 4 : 2;
+        float fOffset = (iL - pGame->fRingPos) * (2.0f * PI / 26.0f);
+        float fAngle = -PI / 2.0f + fOffset;
+        float fCloseness = cosf(fOffset);
+        if (fCloseness < 0.0f)
+            fCloseness = 0.0f;
+
+        /* 1 at the top, falling off logarithmically towards the sides */
+        float fFall = 1.0f - logf(1.0f + (1.0f - fCloseness) * 9.0f) / logf(10.0f);
+        float fScale = 2.0f + 4.0f * fFall;
+
         char sCh[2] = { (char)('A' + iL), 0 };
-        int iX = (int)(fCx + cosf(fAngle) * fRadius) - text_width(sCh, iScale) / 2;
-        int iY = (int)(fCy + sinf(fAngle) * fRadius) - 3 * iScale;
-        draw_text(pRenderer, sCh, iX, iY, iScale,
-                  iL == pGame->iLetter ? yellow : white);
+        float fPx = fCx + cosf(fAngle) * fRadius - 5.0f * fScale / 2.0f;
+        float fPy = fCy + sinf(fAngle) * fRadius - 7.0f * fScale / 2.0f;
+
+        SDL_Color letterColor = {
+            255,
+            (Uint8)(235.0f - 175.0f * fFall),
+            (Uint8)(235.0f - 175.0f * fFall),
+            255
+        };
+        draw_text_scaled(pRenderer, sCh, fPx, fPy, fScale, letterColor);
     }
+
+    /* Selection box around the letter at the top */
+    float fBoxW = 5.0f * 6.0f + 18.0f;
+    float fBoxH = 7.0f * 6.0f + 18.0f;
+    SDL_Rect selBox = { (int)(fCx - fBoxW / 2.0f),
+                        (int)(fCy - fRadius - fBoxH / 2.0f),
+                        (int)fBoxW, (int)fBoxH };
+    SDL_SetRenderDrawColor(pRenderer, yellow.r, yellow.g, yellow.b, 255);
+    SDL_RenderDrawRect(pRenderer, &selBox);
+
+    SDL_Rect selBoxInner = { selBox.x + 3, selBox.y + 3,
+                             selBox.w - 6, selBox.h - 6 };
+    SDL_RenderDrawRect(pRenderer, &selBoxInner);
 
     /* The three initials being entered */
     for (int iS = 0; iS < 3; iS++) {
@@ -1847,9 +1931,12 @@ void renderGame(Game *pGame)
             fT = 1.0f;
         float fEase = fT * fT * (3.0f - 2.0f * fT);
 
-        draw_text_spiral(pRenderer, "GALAXIAN", 420, 5, yellow, fEase);
+        if (fT < 1.0f)
+            draw_text_spiral(pRenderer, "GALAXIAN", 420, 8, yellow, fEase);
+        else
+            draw_title_wobble(pRenderer, "GALAXIAN", 420, 8, yellow, iNow);
         if (fT >= 1.0f && bBlinkOn)
-            draw_text_centered(pRenderer, "PRESS SPACE TO START", 530, 2, white);
+            draw_text_centered(pRenderer, "PRESS SPACE TO START", 560, 2, white);
     } else if (pGame->eMode == MODE_PLAY) {
         snprintf(sBuf, sizeof sBuf, "SCORE %d", pGame->iScore);
         draw_text(pRenderer, sBuf, 8, 8, 2, white);
