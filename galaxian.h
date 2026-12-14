@@ -14,6 +14,8 @@
 #define MAX_ENEMY_BULLETS 24
 #define MAX_EXPLOSIONS 16
 #define MAX_VOICES 8
+#define MAX_STARS 96
+#define MAX_HIGHSCORES 10
 
 typedef enum {
     ALIEN_BLUE,
@@ -69,10 +71,23 @@ typedef struct {
     Uint32 iNoiseState;
 } Voice;
 
+typedef struct {
+    float fX, fY;
+    float fSpeed;
+    int iSize;
+    SDL_Color color;
+} Star;
+
+typedef struct {
+    char sInitials[4];
+    int iScore;
+} HighScore;
+
 typedef enum {
     MODE_ATTRACT,
     MODE_PLAY,
-    MODE_GAMEOVER
+    MODE_GAMEOVER,
+    MODE_INITIALS
 } GameMode;
 
 typedef struct {
@@ -107,6 +122,7 @@ typedef struct {
     Bullet aBullets[MAX_BULLETS];
     Bullet aEnemyBullets[MAX_ENEMY_BULLETS];
     Explosion aExplosions[MAX_EXPLOSIONS];
+    Star aStars[MAX_STARS];
 
     SDL_AudioDeviceID iAudio;
     Voice aVoices[MAX_VOICES];
@@ -118,6 +134,13 @@ typedef struct {
 
     int iScore;
     int iNextExtraLife;
+
+    HighScore aHighScores[MAX_HIGHSCORES];
+    bool bShowHighScores;   /* attract mode: table interleaved with the demo */
+    Uint32 iAttractTimer;
+    char sInitials[4];
+    int iInitialSlot;
+    int iLetter;
 } Game;
 
 bool initGame(Game *pGame);
