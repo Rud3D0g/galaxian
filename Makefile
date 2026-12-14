@@ -15,7 +15,7 @@ all: $(TARGET)
 $(TARGET): $(OBJS)
 	$(CC) -o $@ $(OBJS) $(LDFLAGS)
 
-%.o: %.c galaxian.h
+%.o: %.c galaxian.h sprites.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
