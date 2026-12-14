@@ -23,50 +23,50 @@ typedef enum {
 } AlienType;
 
 typedef struct {
-    AlienType type;
-    int row, col;
-    float x, y;
-    bool active;
-    bool diving;
-    bool returning;
-    float dive_t;           /* 0..1 progress of the dive */
-    float dive_duration;    /* seconds */
-    float dive_x0, dive_y0;
-    float dive_target_x;
-    float dive_swing;       /* -1 or +1, direction of the S-curve */
+    AlienType iType;
+    int iRow, iCol;
+    float fX, fY;
+    bool bActive;
+    bool bDiving;
+    bool bReturning;
+    float fDiveT;           /* 0..1 progress of the dive */
+    float fDiveDuration;    /* seconds */
+    float fDiveX0, fDiveY0;
+    float fDiveTargetX;
+    float fDiveSwing;       /* -1 or +1, direction of the S-curve */
 
-    int escort_lead;        /* index of the flagship this alien escorts, or -1 */
-    float escort_side;      /* -1 left, +1 right while escorting */
-    int escorts_at_dive;    /* flagship: escorts that joined this dive */
-    int escorts_alive;      /* flagship: escorts still alive */
+    int iEscortLead;        /* index of the flagship this alien escorts, or -1 */
+    float fEscortSide;      /* -1 left, +1 right while escorting */
+    int iEscortsAtDive;    /* flagship: escorts that joined this dive */
+    int iEscortsAlive;      /* flagship: escorts still alive */
 
-    Uint32 next_shot;
+    Uint32 iNextShot;
 } Alien;
 
 typedef struct {
-    float x, y, vx, vy;
-    bool active;
-    bool enemy;
+    float fX, fY, fVx, fVy;
+    bool bActive;
+    bool bEnemy;
 } Bullet;
 
 typedef struct {
-    float x, y;
-    Uint32 start;
-    bool active;
-    bool big;
+    float fX, fY;
+    Uint32 iStart;
+    bool bActive;
+    bool bBig;
 } Explosion;
 
 typedef struct {
-    bool active;
-    float phase;
-    float freq;
-    float freq_end;
-    float duration;
-    float elapsed;
-    float volume;
-    int type;          /* 0 = square, 1 = noise */
-    bool sustain;      /* hold volume steady instead of decaying */
-    Uint32 noise_state;
+    bool bActive;
+    float fPhase;
+    float fFreq;
+    float fFreqEnd;
+    float fDuration;
+    float fElapsed;
+    float fVolume;
+    int iType;          /* 0 = square, 1 = noise */
+    bool bSustain;      /* hold volume steady instead of decaying */
+    Uint32 iNoiseState;
 } Voice;
 
 typedef enum {
@@ -76,54 +76,54 @@ typedef enum {
 } GameMode;
 
 typedef struct {
-    SDL_Window *window;
-    SDL_Renderer *renderer;
-    SDL_Texture *target;    /* low-res render target, scaled up on present */
-    int scale;
-    bool fullscreen;
-    bool running;
+    SDL_Window *pWindow;
+    SDL_Renderer *pRenderer;
+    SDL_Texture *pTarget;    /* low-res render target, scaled up on present */
+    int iScale;
+    bool bFullscreen;
+    bool bRunning;
 
-    GameMode mode;
-    Uint32 mode_timer;
-    bool starting;      /* attract: title spinning out before play begins */
-    Uint32 title_anim;  /* attract: when the title started spinning in */
+    GameMode eMode;
+    Uint32 iModeTimer;
+    bool bStarting;      /* attract: title spinning out before play begins */
+    Uint32 iTitleAnim;  /* attract: when the title started spinning in */
 
-    float player_x;
-    bool player_alive;
-    bool player_exploding;
-    Uint32 player_explode_start;
-    Uint32 invuln_until;
-    int lives;
+    float fPlayerX;
+    bool bPlayerAlive;
+    bool bPlayerExploding;
+    Uint32 iPlayerExplodeStart;
+    Uint32 iInvulnUntil;
+    int iLives;
 
-    Alien aliens[MAX_ALIENS];
-    int alien_count;
-    float formation_x;
-    int formation_dir;
-    float formation_speed;
-    bool melee;
-    Uint32 next_dive;
-    int wave;
+    Alien aAliens[MAX_ALIENS];
+    int iAlienCount;
+    float fFormationX;
+    int iFormationDir;
+    float fFormationSpeed;
+    bool bMelee;
+    Uint32 iNextDive;
+    int iWave;
 
-    Bullet bullets[MAX_BULLETS];
-    Bullet enemy_bullets[MAX_ENEMY_BULLETS];
-    Explosion explosions[MAX_EXPLOSIONS];
+    Bullet aBullets[MAX_BULLETS];
+    Bullet aEnemyBullets[MAX_ENEMY_BULLETS];
+    Explosion aExplosions[MAX_EXPLOSIONS];
 
-    SDL_AudioDeviceID audio;
-    Voice voices[MAX_VOICES];
-    bool swarm_on;
-    int swarm_tones;
-    float swarm_lfo;
-    float swarm_rate;
-    float swarm_phase[3];
+    SDL_AudioDeviceID iAudio;
+    Voice aVoices[MAX_VOICES];
+    bool bSwarmOn;
+    int iSwarmTones;
+    float fSwarmLfo;
+    float fSwarmRate;
+    float afSwarmPhase[3];
 
-    int score;
-    int next_extra_life;
+    int iScore;
+    int iNextExtraLife;
 } Game;
 
-bool initGame(Game *game);
-void handleEvents(Game *game);
-void updateGame(Game *game);
-void renderGame(Game *game);
-void cleanupGame(Game *game);
+bool initGame(Game *pGame);
+void handleEvents(Game *pGame);
+void updateGame(Game *pGame);
+void renderGame(Game *pGame);
+void cleanupGame(Game *pGame);
 
 #endif /* GALAXIAN_H */

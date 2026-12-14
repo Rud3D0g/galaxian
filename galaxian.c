@@ -119,40 +119,40 @@ static const int FLAGSHIP_VALUES[3] = { 150, 200, 300 };
 /*  Small helpers                                                            */
 /* ------------------------------------------------------------------------- */
 
-static bool rects_overlap(float ax, float ay, float aw, float ah,
-                          float bx, float by, float bw, float bh)
+static bool rects_overlap(float fAx, float fAy, float fAw, float fAh,
+                          float fBx, float fBy, float fBw, float fBh)
 {
-    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    return fAx < fBx + fBw && fAx + fAw > fBx && fAy < fBy + fBh && fAy + fAh > fBy;
 }
 
-static int row_count(int row)
+static int row_count(int iRow)
 {
     static const int counts[] = { 2, 6, 8, 10, 10, 10 };
-    return counts[row];
+    return counts[iRow];
 }
 
-static AlienType row_type(int row)
+static AlienType row_type(int iRow)
 {
     static const AlienType types[] = { ALIEN_FLAGSHIP, ALIEN_RED, ALIEN_PURPLE,
                                        ALIEN_BLUE, ALIEN_BLUE, ALIEN_BLUE };
-    return types[row];
+    return types[iRow];
 }
 
-static float slot_x(const Game *game, int row, int col)
+static float slot_x(const Game *pGame, int iRow, int iCol)
 {
-    int n = row_count(row);
-    return game->formation_x + (col - (n - 1) / 2.0f) * SLOT_W;
+    int iN = row_count(iRow);
+    return pGame->fFormationX + (iCol - (iN - 1) / 2.0f) * SLOT_W;
 }
 
-static float slot_y(int row)
+static float slot_y(int iRow)
 {
-    return FORMATION_Y + row * SLOT_H;
+    return FORMATION_Y + iRow * SLOT_H;
 }
 
-static bool any_player_bullet_active(const Game *game)
+static bool any_player_bullet_active(const Game *pGame)
 {
-    for (int i = 0; i < MAX_BULLETS; i++)
-        if (game->bullets[i].active)
+    for (int iI = 0; iI < MAX_BULLETS; iI++)
+        if (pGame->aBullets[iI].bActive)
             return true;
     return false;
 }
@@ -161,117 +161,117 @@ static bool any_player_bullet_active(const Game *game)
 /*  Sound: tiny square/noise synth in the spirit of Galaxian's analog voices  */
 /* ------------------------------------------------------------------------- */
 
-static void audio_callback(void *userdata, Uint8 *stream, int len)
+static void audio_callback(void *pUserdata, Uint8 *pStream, int iLen)
 {
-    Game *game = userdata;
-    Sint16 *out = (Sint16 *)stream;
-    int samples = len / (int)sizeof(Sint16);
+    Game *pGame = pUserdata;
+    Sint16 *pOut = (Sint16 *)pStream;
+    int iSamples = iLen / (int)sizeof(Sint16);
 
-    SDL_memset(stream, 0, len);
+    SDL_memset(pStream, 0, iLen);
 
-    for (int i = 0; i < samples; i++) {
-        int mix = 0;
+    for (int iI = 0; iI < iSamples; iI++) {
+        int iMix = 0;
 
-        for (int v = 0; v < MAX_VOICES; v++) {
-            Voice *voice = &game->voices[v];
-            if (!voice->active)
+        for (int iV = 0; iV < MAX_VOICES; iV++) {
+            Voice *pVoice = &pGame->aVoices[iV];
+            if (!pVoice->bActive)
                 continue;
 
-            float t = voice->elapsed / voice->duration;
-            if (t >= 1.0f) {
-                voice->active = false;
+            float fT = pVoice->fElapsed / pVoice->fDuration;
+            if (fT >= 1.0f) {
+                pVoice->bActive = false;
                 continue;
             }
 
-            float freq = voice->freq + (voice->freq_end - voice->freq) * t;
-            voice->phase += freq / SAMPLE_RATE;
-            if (voice->phase >= 1.0f)
-                voice->phase -= 1.0f;
+            float fFreq = pVoice->fFreq + (pVoice->fFreqEnd - pVoice->fFreq) * fT;
+            pVoice->fPhase += fFreq / SAMPLE_RATE;
+            if (pVoice->fPhase >= 1.0f)
+                pVoice->fPhase -= 1.0f;
 
-            float sample;
-            if (voice->type == 1) {
-                voice->noise_state = voice->noise_state * 1664525u + 1013904223u;
-                sample = ((voice->noise_state >> 15) & 1) ? 0.6f : -0.6f;
+            float fSample;
+            if (pVoice->iType == 1) {
+                pVoice->iNoiseState = pVoice->iNoiseState * 1664525u + 1013904223u;
+                fSample = ((pVoice->iNoiseState >> 15) & 1) ? 0.6f : -0.6f;
             } else {
-                sample = voice->phase < 0.5f ? 0.5f : -0.5f;
+                fSample = pVoice->fPhase < 0.5f ? 0.5f : -0.5f;
             }
 
             /* Short attack ramp avoids clicks, then either sustain or decay */
-            float attack = voice->elapsed / 0.004f;
-            if (attack > 1.0f)
-                attack = 1.0f;
-            float env = attack;
-            if (!voice->sustain) {
-                float decay = 1.0f - t;
-                if (decay < 0.0f)
-                    decay = 0.0f;
-                env *= decay * decay;
+            float fAttack = pVoice->fElapsed / 0.004f;
+            if (fAttack > 1.0f)
+                fAttack = 1.0f;
+            float fEnv = fAttack;
+            if (!pVoice->bSustain) {
+                float fDecay = 1.0f - fT;
+                if (fDecay < 0.0f)
+                    fDecay = 0.0f;
+                fEnv *= fDecay * fDecay;
             }
 
-            mix += (int)(sample * env * voice->volume * 12000.0f);
-            voice->elapsed += 1.0f / SAMPLE_RATE;
+            iMix += (int)(fSample * fEnv * pVoice->fVolume * 12000.0f);
+            pVoice->fElapsed += 1.0f / SAMPLE_RATE;
         }
 
         /* Continuous swarm hum: three detuned square tones swept by a shared
          * LFO, modelled on Galaxian's 555-based background sound. */
-        if (game->swarm_on) {
-            static const float hum_base[3] = { 138.7f, 189.8f, 267.2f };
-            static const float hum_ratio[3] = { 1.83f, 1.89f, 1.97f };
-            float cv = 0.5f + 0.5f * sinf(game->swarm_lfo);
+        if (pGame->bSwarmOn) {
+            static const float afHumBase[3] = { 138.7f, 189.8f, 267.2f };
+            static const float afHumRatio[3] = { 1.83f, 1.89f, 1.97f };
+            float fCv = 0.5f + 0.5f * sinf(pGame->fSwarmLfo);
 
-            for (int k = 0; k < game->swarm_tones && k < 3; k++) {
-                float f = hum_base[k] * (1.0f + (hum_ratio[k] - 1.0f) * cv);
-                game->swarm_phase[k] += f / SAMPLE_RATE;
-                if (game->swarm_phase[k] >= 1.0f)
-                    game->swarm_phase[k] -= 1.0f;
-                mix += game->swarm_phase[k] < 0.5f ? 300 : -300;
+            for (int iK = 0; iK < pGame->iSwarmTones && iK < 3; iK++) {
+                float fTone = afHumBase[iK] * (1.0f + (afHumRatio[iK] - 1.0f) * fCv);
+                pGame->afSwarmPhase[iK] += fTone / SAMPLE_RATE;
+                if (pGame->afSwarmPhase[iK] >= 1.0f)
+                    pGame->afSwarmPhase[iK] -= 1.0f;
+                iMix += pGame->afSwarmPhase[iK] < 0.5f ? 300 : -300;
             }
 
-            game->swarm_lfo += 2.0f * PI * game->swarm_rate / SAMPLE_RATE;
-            if (game->swarm_lfo > 2.0f * PI)
-                game->swarm_lfo -= 2.0f * PI;
+            pGame->fSwarmLfo += 2.0f * PI * pGame->fSwarmRate / SAMPLE_RATE;
+            if (pGame->fSwarmLfo > 2.0f * PI)
+                pGame->fSwarmLfo -= 2.0f * PI;
         }
 
-        if (mix > 32767)
-            mix = 32767;
-        if (mix < -32768)
-            mix = -32768;
-        out[i] = (Sint16)mix;
+        if (iMix > 32767)
+            iMix = 32767;
+        if (iMix < -32768)
+            iMix = -32768;
+        pOut[iI] = (Sint16)iMix;
     }
 }
 
-static void play_sound(Game *game, int type, float freq, float freq_end,
-                       float duration, float volume)
+static void play_sound(Game *pGame, int iType, float fFreq, float fFreqEnd,
+                       float fDuration, float fVolume)
 {
-    if (!game->audio || game->mode != MODE_PLAY)
+    if (!pGame->iAudio || pGame->eMode != MODE_PLAY)
         return;
 
-    SDL_LockAudioDevice(game->audio);
-    for (int i = 2; i < MAX_VOICES; i++) {   /* 0 = melody, 1 = dive siren */
-        Voice *v = &game->voices[i];
-        if (!v->active) {
-            v->active = true;
-            v->sustain = false;
-            v->phase = 0;
-            v->freq = freq;
-            v->freq_end = freq_end;
-            v->duration = duration;
-            v->elapsed = 0;
-            v->volume = volume;
-            v->type = type;
-            v->noise_state = (Uint32)SDL_GetTicks() * 2654435761u + i * 7919u;
+    SDL_LockAudioDevice(pGame->iAudio);
+    for (int iI = 2; iI < MAX_VOICES; iI++) {   /* 0 = melody, 1 = dive siren */
+        Voice *pVoice = &pGame->aVoices[iI];
+        if (!pVoice->bActive) {
+            pVoice->bActive = true;
+            pVoice->bSustain = false;
+            pVoice->fPhase = 0;
+            pVoice->fFreq = fFreq;
+            pVoice->fFreqEnd = fFreqEnd;
+            pVoice->fDuration = fDuration;
+            pVoice->fElapsed = 0;
+            pVoice->fVolume = fVolume;
+            pVoice->iType = iType;
+            pVoice->iNoiseState = (Uint32)SDL_GetTicks() * 2654435761u + iI * 7919u;
             break;
         }
     }
-    SDL_UnlockAudioDevice(game->audio);
+    SDL_UnlockAudioDevice(pGame->iAudio);
 }
 
 /* Note sequences extracted from the Galaxian program ROM (Scott Tunstall's
  * annotated disassembly): pitch table @ $17A9, duration table @ $17C8.
  * Hardware pitch: f = 1.536 MHz / (256 - pitch) / 8. */
 typedef struct {
-    Uint16 freq;
-    Uint8 frames;
+    Uint16 iFreq;
+    Uint8 iFrames;
 } Note;
 
 static const Note SOUND_GAME_START[] = {
@@ -316,198 +316,198 @@ static const Note SOUND_FLAGSHIP_DEATH[] = {
 #define SOUND_FLAGSHIP_DEATH_COUNT ((int)(sizeof SOUND_FLAGSHIP_DEATH / sizeof SOUND_FLAGSHIP_DEATH[0]))
 
 static const Note *melody_notes;
-static int melody_count;
-static int melody_index;
-static Uint32 melody_next;
-static float melody_volume;
-static bool intro_playing;
+static int iMelodyCount;
+static int iMelodyIndex;
+static Uint32 iMelodyNext;
+static float fMelodyVolume;
+static bool bIntroPlaying;
 
-static void play_sequence(const Note *notes, int count, float volume)
+static void play_sequence(const Note *pNotes, int iCount, float fVolume)
 {
-    melody_notes = notes;
-    melody_count = count;
-    melody_index = 0;
-    melody_next = SDL_GetTicks();
-    melody_volume = volume;
+    melody_notes = pNotes;
+    iMelodyCount = iCount;
+    iMelodyIndex = 0;
+    iMelodyNext = SDL_GetTicks();
+    fMelodyVolume = fVolume;
 }
 
-static void update_melody(Game *game, Uint32 now)
+static void update_melody(Game *pGame, Uint32 iNow)
 {
-    if (!melody_notes || now < melody_next)
+    if (!melody_notes || iNow < iMelodyNext)
         return;
 
-    if (game->mode != MODE_PLAY || melody_index >= melody_count) {
+    if (pGame->eMode != MODE_PLAY || iMelodyIndex >= iMelodyCount) {
         melody_notes = NULL;
-        intro_playing = false;
-        if (game->audio) {
-            SDL_LockAudioDevice(game->audio);
-            game->voices[0].active = false;
-            SDL_UnlockAudioDevice(game->audio);
+        bIntroPlaying = false;
+        if (pGame->iAudio) {
+            SDL_LockAudioDevice(pGame->iAudio);
+            pGame->aVoices[0].bActive = false;
+            SDL_UnlockAudioDevice(pGame->iAudio);
         }
         return;
     }
 
-    const Note *n = &melody_notes[melody_index++];
-    float dur = n->frames / 60.6f;
+    const Note *pNote = &melody_notes[iMelodyIndex++];
+    float fDur = pNote->iFrames / 60.6f;
 
-    if (game->audio) {
-        SDL_LockAudioDevice(game->audio);
-        Voice *v = &game->voices[0];
-        if (!v->active) {
-            v->active = true;
-            v->sustain = true;
-            v->phase = 0;
-            v->elapsed = 0;
-            v->duration = 1.0e9f;
-            v->type = 0;
+    if (pGame->iAudio) {
+        SDL_LockAudioDevice(pGame->iAudio);
+        Voice *pVoice = &pGame->aVoices[0];
+        if (!pVoice->bActive) {
+            pVoice->bActive = true;
+            pVoice->bSustain = true;
+            pVoice->fPhase = 0;
+            pVoice->fElapsed = 0;
+            pVoice->fDuration = 1.0e9f;
+            pVoice->iType = 0;
         }
-        v->freq = (float)n->freq / MELODY_OCTAVE_DIV;
-        v->freq_end = (float)n->freq / MELODY_OCTAVE_DIV;
-        v->volume = melody_volume;
-        SDL_UnlockAudioDevice(game->audio);
+        pVoice->fFreq = (float)pNote->iFreq / MELODY_OCTAVE_DIV;
+        pVoice->fFreqEnd = (float)pNote->iFreq / MELODY_OCTAVE_DIV;
+        pVoice->fVolume = fMelodyVolume;
+        SDL_UnlockAudioDevice(pGame->iAudio);
     }
 
-    melody_next = now + (Uint32)(dur * 1000.0f);
+    iMelodyNext = iNow + (Uint32)(fDur * 1000.0f);
 }
 
 /* Continuous siren: dive pitch follows the lowest diving alien; during the
  * game-over animation it swoops down as the letters spiral into place. */
-static void update_siren(Game *game)
+static void update_siren(Game *pGame)
 {
-    if (!game->audio)
+    if (!pGame->iAudio)
         return;
 
-    bool on = false;
-    bool noise_on = false;
-    float freq = 0.0f;
-    float vol = 0.0f;
-    float noise_vol = 0.0f;
+    bool bOn = false;
+    bool bNoiseOn = false;
+    float fFreq = 0.0f;
+    float fVol = 0.0f;
+    float fNoiseVol = 0.0f;
 
-    if (game->mode == MODE_PLAY) {
-        float progress = -1.0f;
-        for (int i = 0; i < MAX_ALIENS; i++) {
-            const Alien *a = &game->aliens[i];
-            if (a->active && a->diving && a->dive_t > progress)
-                progress = a->dive_t;
+    if (pGame->eMode == MODE_PLAY) {
+        float fProgress = -1.0f;
+        for (int iI = 0; iI < MAX_ALIENS; iI++) {
+            const Alien *pAlien = &pGame->aAliens[iI];
+            if (pAlien->bActive && pAlien->bDiving && pAlien->fDiveT > fProgress)
+                fProgress = pAlien->fDiveT;
         }
-        if (progress >= 0.0f) {
-            if (progress > 1.0f)
-                progress = 1.0f;
-            on = true;
-            vol = 0.06f;
-            freq = 900.0f - 600.0f * progress;
+        if (fProgress >= 0.0f) {
+            if (fProgress > 1.0f)
+                fProgress = 1.0f;
+            bOn = true;
+            fVol = 0.06f;
+            fFreq = 900.0f - 600.0f * fProgress;
         }
-    } else if (game->mode == MODE_GAMEOVER) {
-        Uint32 elapsed = SDL_GetTicks() - game->mode_timer;
-        if (elapsed < GAMEOVER_ANIM_TIME) {
+    } else if (pGame->eMode == MODE_GAMEOVER) {
+        Uint32 iElapsed = SDL_GetTicks() - pGame->iModeTimer;
+        if (iElapsed < GAMEOVER_ANIM_TIME) {
             /* Descending explosion while the letters fly in */
-            float t = (float)elapsed / GAMEOVER_ANIM_TIME;
-            on = true;
-            noise_on = true;
-            freq = 1500.0f - 1200.0f * t;
-            vol = 0.10f;
-            noise_vol = 0.18f * (1.0f - 0.4f * t);
-        } else if (elapsed < GAMEOVER_ANIM_TIME + 900) {
+            float fT = (float)iElapsed / GAMEOVER_ANIM_TIME;
+            bOn = true;
+            bNoiseOn = true;
+            fFreq = 1500.0f - 1200.0f * fT;
+            fVol = 0.10f;
+            fNoiseVol = 0.18f * (1.0f - 0.4f * fT);
+        } else if (iElapsed < GAMEOVER_ANIM_TIME + 900) {
             /* Keep falling and fade out once the words are assembled */
-            float t = (float)(elapsed - GAMEOVER_ANIM_TIME) / 900.0f;
-            on = true;
-            noise_on = true;
-            freq = 300.0f - 240.0f * t;
-            vol = 0.10f * (1.0f - t);
-            noise_vol = 0.108f * (1.0f - t);
+            float fT = (float)(iElapsed - GAMEOVER_ANIM_TIME) / 900.0f;
+            bOn = true;
+            bNoiseOn = true;
+            fFreq = 300.0f - 240.0f * fT;
+            fVol = 0.10f * (1.0f - fT);
+            fNoiseVol = 0.108f * (1.0f - fT);
         }
-    } else if (game->mode == MODE_ATTRACT) {
-        Uint32 now = SDL_GetTicks();
-        if (game->starting) {
+    } else if (pGame->eMode == MODE_ATTRACT) {
+        Uint32 iNow = SDL_GetTicks();
+        if (pGame->bStarting) {
             /* Title spirals out */
-            float t = (float)(now - game->mode_timer) / TITLE_OUT_TIME;
-            if (t < 1.0f) {
-                on = true;
-                noise_on = true;
-                freq = 1500.0f - 1300.0f * t;
-                vol = 0.07f * (1.0f - 0.5f * t);
-                noise_vol = 0.05f * (1.0f - t);
+            float fT = (float)(iNow - pGame->iModeTimer) / TITLE_OUT_TIME;
+            if (fT < 1.0f) {
+                bOn = true;
+                bNoiseOn = true;
+                fFreq = 1500.0f - 1300.0f * fT;
+                fVol = 0.07f * (1.0f - 0.5f * fT);
+                fNoiseVol = 0.05f * (1.0f - fT);
             }
         } else {
             /* Title spirals in */
-            Uint32 elapsed = now - game->title_anim;
-            if (elapsed < (Uint32)GAMEOVER_ANIM_TIME) {
-                float t = (float)elapsed / GAMEOVER_ANIM_TIME;
-                on = true;
-                noise_on = true;
-                freq = 200.0f + 1400.0f * t;
-                vol = 0.06f;
-                noise_vol = 0.04f * (1.0f - t);
+            Uint32 iElapsed = iNow - pGame->iTitleAnim;
+            if (iElapsed < (Uint32)GAMEOVER_ANIM_TIME) {
+                float fT = (float)iElapsed / GAMEOVER_ANIM_TIME;
+                bOn = true;
+                bNoiseOn = true;
+                fFreq = 200.0f + 1400.0f * fT;
+                fVol = 0.06f;
+                fNoiseVol = 0.04f * (1.0f - fT);
             }
         }
     }
 
-    SDL_LockAudioDevice(game->audio);
+    SDL_LockAudioDevice(pGame->iAudio);
 
-    Voice *v = &game->voices[1];
-    if (!on) {
-        v->active = false;
+    Voice *pVoice = &pGame->aVoices[1];
+    if (!bOn) {
+        pVoice->bActive = false;
     } else {
-        if (!v->active) {
-            v->active = true;
-            v->phase = 0;
-            v->elapsed = 0;
-            v->duration = 1.0e9f;
-            v->type = 0;
-            v->sustain = true;
+        if (!pVoice->bActive) {
+            pVoice->bActive = true;
+            pVoice->fPhase = 0;
+            pVoice->fElapsed = 0;
+            pVoice->fDuration = 1.0e9f;
+            pVoice->iType = 0;
+            pVoice->bSustain = true;
         }
-        v->freq = freq;
-        v->freq_end = freq;
-        v->volume = vol;
+        pVoice->fFreq = fFreq;
+        pVoice->fFreqEnd = fFreq;
+        pVoice->fVolume = fVol;
     }
 
-    Voice *n = &game->voices[2];
-    if (!noise_on) {
-        n->active = false;
+    Voice *pNoise = &pGame->aVoices[2];
+    if (!bNoiseOn) {
+        pNoise->bActive = false;
     } else {
-        if (!n->active) {
-            n->active = true;
-            n->phase = 0;
-            n->elapsed = 0;
-            n->duration = 1.0e9f;
-            n->type = 1;
-            n->sustain = true;
-            n->noise_state = (Uint32)SDL_GetTicks() * 2654435761u;
+        if (!pNoise->bActive) {
+            pNoise->bActive = true;
+            pNoise->fPhase = 0;
+            pNoise->fElapsed = 0;
+            pNoise->fDuration = 1.0e9f;
+            pNoise->iType = 1;
+            pNoise->bSustain = true;
+            pNoise->iNoiseState = (Uint32)SDL_GetTicks() * 2654435761u;
         }
-        n->volume = noise_vol;
+        pNoise->fVolume = fNoiseVol;
     }
 
-    SDL_UnlockAudioDevice(game->audio);
+    SDL_UnlockAudioDevice(pGame->iAudio);
 }
 
 /* ------------------------------------------------------------------------- */
 /*  Explosions                                                               */
 /* ------------------------------------------------------------------------- */
 
-static void spawn_explosion(Game *game, float x, float y, bool big)
+static void spawn_explosion(Game *pGame, float fX, float fY, bool bBig)
 {
-    for (int i = 0; i < MAX_EXPLOSIONS; i++) {
-        Explosion *e = &game->explosions[i];
-        if (!e->active) {
-            e->x = x;
-            e->y = y;
-            e->start = SDL_GetTicks();
-            e->active = true;
-            e->big = big;
+    for (int iI = 0; iI < MAX_EXPLOSIONS; iI++) {
+        Explosion *pExplosion = &pGame->aExplosions[iI];
+        if (!pExplosion->bActive) {
+            pExplosion->fX = fX;
+            pExplosion->fY = fY;
+            pExplosion->iStart = SDL_GetTicks();
+            pExplosion->bActive = true;
+            pExplosion->bBig = bBig;
             return;
         }
     }
 }
 
-static void update_explosions(Game *game, Uint32 now)
+static void update_explosions(Game *pGame, Uint32 iNow)
 {
-    for (int i = 0; i < MAX_EXPLOSIONS; i++) {
-        Explosion *e = &game->explosions[i];
-        if (!e->active)
+    for (int iI = 0; iI < MAX_EXPLOSIONS; iI++) {
+        Explosion *pExplosion = &pGame->aExplosions[iI];
+        if (!pExplosion->bActive)
             continue;
-        Uint32 dur = e->big ? PLAYER_EXPLOSION_TIME : EXPLOSION_TIME;
-        if (now - e->start >= dur)
-            e->active = false;
+        Uint32 iDur = pExplosion->bBig ? PLAYER_EXPLOSION_TIME : EXPLOSION_TIME;
+        if (iNow - pExplosion->iStart >= iDur)
+            pExplosion->bActive = false;
     }
 }
 
@@ -515,33 +515,33 @@ static void update_explosions(Game *game, Uint32 now)
 /*  Bullets                                                                  */
 /* ------------------------------------------------------------------------- */
 
-static void spawn_player_bullet(Game *game)
+static void spawn_player_bullet(Game *pGame)
 {
-    for (int i = 0; i < MAX_BULLETS; i++) {
-        Bullet *b = &game->bullets[i];
-        if (!b->active) {
-            b->x = game->player_x + PLAYER_W / 2.0f - BULLET_W / 2.0f;
-            b->y = PLAYER_Y - BULLET_H;
-            b->vx = 0;
-            b->vy = -PLAYER_BULLET_SPEED;
-            b->active = true;
-            b->enemy = false;
+    for (int iI = 0; iI < MAX_BULLETS; iI++) {
+        Bullet *pBullet = &pGame->aBullets[iI];
+        if (!pBullet->bActive) {
+            pBullet->fX = pGame->fPlayerX + PLAYER_W / 2.0f - BULLET_W / 2.0f;
+            pBullet->fY = PLAYER_Y - BULLET_H;
+            pBullet->fVx = 0;
+            pBullet->fVy = -PLAYER_BULLET_SPEED;
+            pBullet->bActive = true;
+            pBullet->bEnemy = false;
             return;
         }
     }
 }
 
-static void spawn_enemy_bullet(Game *game, float x, float y)
+static void spawn_enemy_bullet(Game *pGame, float fX, float fY)
 {
-    for (int i = 0; i < MAX_ENEMY_BULLETS; i++) {
-        Bullet *b = &game->enemy_bullets[i];
-        if (!b->active) {
-            b->x = x;
-            b->y = y;
-            b->vx = 0;
-            b->vy = ENEMY_BULLET_SPEED; /* always straight down */
-            b->active = true;
-            b->enemy = true;
+    for (int iI = 0; iI < MAX_ENEMY_BULLETS; iI++) {
+        Bullet *pBullet = &pGame->aEnemyBullets[iI];
+        if (!pBullet->bActive) {
+            pBullet->fX = fX;
+            pBullet->fY = fY;
+            pBullet->fVx = 0;
+            pBullet->fVy = ENEMY_BULLET_SPEED; /* always straight down */
+            pBullet->bActive = true;
+            pBullet->bEnemy = true;
             return;
         }
     }
@@ -551,594 +551,594 @@ static void spawn_enemy_bullet(Game *game, float x, float y)
 /*  Game state setup                                                         */
 /* ------------------------------------------------------------------------- */
 
-static void spawn_formation(Game *game)
+static void spawn_formation(Game *pGame)
 {
-    memset(game->aliens, 0, sizeof game->aliens);
-    game->alien_count = 0;
-    game->formation_x = SCREEN_WIDTH / 2.0f;
-    game->formation_dir = 1;
-    game->melee = false;
+    memset(pGame->aAliens, 0, sizeof pGame->aAliens);
+    pGame->iAlienCount = 0;
+    pGame->fFormationX = SCREEN_WIDTH / 2.0f;
+    pGame->iFormationDir = 1;
+    pGame->bMelee = false;
 
-    for (int row = 0; row < 6; row++) {
-        for (int col = 0; col < row_count(row); col++) {
-            Alien *a = &game->aliens[game->alien_count];
-            a->type = row_type(row);
-            a->row = row;
-            a->col = col;
-            a->x = slot_x(game, row, col);
-            a->y = slot_y(row);
-            a->active = true;
-            a->escort_lead = -1;
-            game->alien_count++;
+    for (int iRow = 0; iRow < 6; iRow++) {
+        for (int iCol = 0; iCol < row_count(iRow); iCol++) {
+            Alien *pAlien = &pGame->aAliens[pGame->iAlienCount];
+            pAlien->iType = row_type(iRow);
+            pAlien->iRow = iRow;
+            pAlien->iCol = iCol;
+            pAlien->fX = slot_x(pGame, iRow, iCol);
+            pAlien->fY = slot_y(iRow);
+            pAlien->bActive = true;
+            pAlien->iEscortLead = -1;
+            pGame->iAlienCount++;
         }
     }
 
-    for (int i = 0; i < MAX_ALIENS; i++)
-        if (!game->aliens[i].active)
-            game->aliens[i].escort_lead = -1;
+    for (int iI = 0; iI < MAX_ALIENS; iI++)
+        if (!pGame->aAliens[iI].bActive)
+            pGame->aAliens[iI].iEscortLead = -1;
 }
 
-static void reset_player(Game *game)
+static void reset_player(Game *pGame)
 {
-    game->player_x = (SCREEN_WIDTH - PLAYER_W) / 2.0f;
-    game->player_alive = true;
-    game->player_exploding = false;
-    game->invuln_until = SDL_GetTicks() + INVULN_TIME;
+    pGame->fPlayerX = (SCREEN_WIDTH - PLAYER_W) / 2.0f;
+    pGame->bPlayerAlive = true;
+    pGame->bPlayerExploding = false;
+    pGame->iInvulnUntil = SDL_GetTicks() + INVULN_TIME;
 }
 
-static void enter_attract(Game *game)
+static void enter_attract(Game *pGame)
 {
-    game->mode = MODE_ATTRACT;
-    game->lives = 3;
-    game->score = 0;
-    game->wave = 1;
-    game->formation_speed = FORMATION_SPEED;
-    memset(game->bullets, 0, sizeof game->bullets);
-    memset(game->enemy_bullets, 0, sizeof game->enemy_bullets);
-    spawn_formation(game);
-    reset_player(game);
-    game->next_dive = SDL_GetTicks() + 1000;
-    game->title_anim = SDL_GetTicks();
-    game->starting = false;
+    pGame->eMode = MODE_ATTRACT;
+    pGame->iLives = 3;
+    pGame->iScore = 0;
+    pGame->iWave = 1;
+    pGame->fFormationSpeed = FORMATION_SPEED;
+    memset(pGame->aBullets, 0, sizeof pGame->aBullets);
+    memset(pGame->aEnemyBullets, 0, sizeof pGame->aEnemyBullets);
+    spawn_formation(pGame);
+    reset_player(pGame);
+    pGame->iNextDive = SDL_GetTicks() + 1000;
+    pGame->iTitleAnim = SDL_GetTicks();
+    pGame->bStarting = false;
 }
 
-static void start_game(Game *game)
+static void start_game(Game *pGame)
 {
-    game->mode = MODE_PLAY;
-    game->lives = 3;
-    game->score = 0;
-    game->wave = 1;
-    game->next_extra_life = 7000;
-    game->formation_speed = FORMATION_SPEED;
-    memset(game->bullets, 0, sizeof game->bullets);
-    memset(game->enemy_bullets, 0, sizeof game->enemy_bullets);
-    memset(game->explosions, 0, sizeof game->explosions);
-    spawn_formation(game);
-    reset_player(game);
-    game->next_dive = SDL_GetTicks() + 2000;
+    pGame->eMode = MODE_PLAY;
+    pGame->iLives = 3;
+    pGame->iScore = 0;
+    pGame->iWave = 1;
+    pGame->iNextExtraLife = 7000;
+    pGame->fFormationSpeed = FORMATION_SPEED;
+    memset(pGame->aBullets, 0, sizeof pGame->aBullets);
+    memset(pGame->aEnemyBullets, 0, sizeof pGame->aEnemyBullets);
+    memset(pGame->aExplosions, 0, sizeof pGame->aExplosions);
+    spawn_formation(pGame);
+    reset_player(pGame);
+    pGame->iNextDive = SDL_GetTicks() + 2000;
     play_sequence(SOUND_GAME_START, SOUND_GAME_START_COUNT, 0.18f);
-    intro_playing = true;
+    bIntroPlaying = true;
 }
 
 /* ------------------------------------------------------------------------- */
 /*  Alien dives                                                              */
 /* ------------------------------------------------------------------------- */
 
-static void start_dive(Game *game, int index)
+static void start_dive(Game *pGame, int iIndex)
 {
-    Alien *a = &game->aliens[index];
+    Alien *pAlien = &pGame->aAliens[iIndex];
 
-    a->diving = true;
-    a->returning = false;
-    a->dive_t = 0;
-    a->dive_x0 = a->x;
-    a->dive_y0 = a->y;
-    a->dive_target_x = game->player_x;
-    a->dive_swing = (a->x < game->player_x) ? 1.0f : -1.0f;
-    a->next_shot = SDL_GetTicks() + 300;
+    pAlien->bDiving = true;
+    pAlien->bReturning = false;
+    pAlien->fDiveT = 0;
+    pAlien->fDiveX0 = pAlien->fX;
+    pAlien->fDiveY0 = pAlien->fY;
+    pAlien->fDiveTargetX = pGame->fPlayerX;
+    pAlien->fDiveSwing = (pAlien->fX < pGame->fPlayerX) ? 1.0f : -1.0f;
+    pAlien->iNextShot = SDL_GetTicks() + 300;
 
-    switch (a->type) {
-    case ALIEN_BLUE: a->dive_duration = 2.2f; break;
-    case ALIEN_PURPLE: a->dive_duration = 1.9f; break;
-    case ALIEN_RED: a->dive_duration = 1.7f; break;
-    case ALIEN_FLAGSHIP: a->dive_duration = 1.9f; break;
+    switch (pAlien->iType) {
+    case ALIEN_BLUE: pAlien->fDiveDuration = 2.2f; break;
+    case ALIEN_PURPLE: pAlien->fDiveDuration = 1.9f; break;
+    case ALIEN_RED: pAlien->fDiveDuration = 1.7f; break;
+    case ALIEN_FLAGSHIP: pAlien->fDiveDuration = 1.9f; break;
     }
-    a->dive_duration *= VSCALE;
+    pAlien->fDiveDuration *= VSCALE;
 }
 
-static void attach_escorts(Game *game, int flagship_index)
+static void attach_escorts(Game *pGame, int iFlagshipIndex)
 {
-    Alien *f = &game->aliens[flagship_index];
-    f->escorts_at_dive = 0;
-    f->escorts_alive = 0;
+    Alien *pFlagship = &pGame->aAliens[iFlagshipIndex];
+    pFlagship->iEscortsAtDive = 0;
+    pFlagship->iEscortsAlive = 0;
 
-    for (int slot = 0; slot < 2; slot++) {
-        int best = -1;
-        float best_dist = 1e9f;
-        for (int i = 0; i < MAX_ALIENS; i++) {
-            Alien *a = &game->aliens[i];
-            if (!a->active || a->type != ALIEN_RED || a->diving ||
-                a->returning || a->escort_lead >= 0)
+    for (int iSlot = 0; iSlot < 2; iSlot++) {
+        int iBest = -1;
+        float fBestDist = 1e9f;
+        for (int iI = 0; iI < MAX_ALIENS; iI++) {
+            Alien *pAlien = &pGame->aAliens[iI];
+            if (!pAlien->bActive || pAlien->iType != ALIEN_RED || pAlien->bDiving ||
+                pAlien->bReturning || pAlien->iEscortLead >= 0)
                 continue;
-            float d = fabsf(a->x - f->x);
-            if (d < best_dist) {
-                best_dist = d;
-                best = i;
+            float fDist = fabsf(pAlien->fX - pFlagship->fX);
+            if (fDist < fBestDist) {
+                fBestDist = fDist;
+                iBest = iI;
             }
         }
-        if (best < 0)
+        if (iBest < 0)
             break;
 
-        Alien *e = &game->aliens[best];
-        e->escort_lead = flagship_index;
-        e->escort_side = (slot == 0) ? -1.0f : 1.0f;
-        f->escorts_at_dive++;
-        f->escorts_alive++;
+        Alien *pExplosion = &pGame->aAliens[iBest];
+        pExplosion->iEscortLead = iFlagshipIndex;
+        pExplosion->fEscortSide = (iSlot == 0) ? -1.0f : 1.0f;
+        pFlagship->iEscortsAtDive++;
+        pFlagship->iEscortsAlive++;
     }
 }
 
-static void maybe_shoot(Game *game, Alien *a, Uint32 now)
+static void maybe_shoot(Game *pGame, Alien *pAlien, Uint32 iNow)
 {
-    if (now < a->next_shot)
+    if (iNow < pAlien->iNextShot)
         return;
 
-    int active = 0;
-    for (int i = 0; i < MAX_ENEMY_BULLETS; i++)
-        if (game->enemy_bullets[i].active)
-            active++;
-    if (active >= 14)
+    int iActiveCount = 0;
+    for (int iI = 0; iI < MAX_ENEMY_BULLETS; iI++)
+        if (pGame->aEnemyBullets[iI].bActive)
+            iActiveCount++;
+    if (iActiveCount >= 14)
         return;
 
-    spawn_enemy_bullet(game, a->x + ALIEN_W / 2.0f, a->y + ALIEN_H);
-    a->next_shot = now + 450 + rand() % 450;
+    spawn_enemy_bullet(pGame, pAlien->fX + ALIEN_W / 2.0f, pAlien->fY + ALIEN_H);
+    pAlien->iNextShot = iNow + 450 + rand() % 450;
 }
 
-static void finish_dive(Game *game, int index)
+static void finish_dive(Game *pGame, int iIndex)
 {
-    Alien *a = &game->aliens[index];
+    Alien *pAlien = &pGame->aAliens[iIndex];
 
     /* Release escorts */
-    for (int i = 0; i < MAX_ALIENS; i++) {
-        Alien *e = &game->aliens[i];
-        if (e->active && e->escort_lead == index) {
-            e->escort_lead = -1;
-            e->diving = false;
-            e->returning = true;
+    for (int iI = 0; iI < MAX_ALIENS; iI++) {
+        Alien *pExplosion = &pGame->aAliens[iI];
+        if (pExplosion->bActive && pExplosion->iEscortLead == iIndex) {
+            pExplosion->iEscortLead = -1;
+            pExplosion->bDiving = false;
+            pExplosion->bReturning = true;
         }
     }
 
-    if (game->melee && game->mode == MODE_PLAY) {
+    if (pGame->bMelee && pGame->eMode == MODE_PLAY) {
         /* Melee: attack again immediately from the top */
-        a->diving = true;
-        a->dive_t = 0;
-        a->y = -ALIEN_H;
-        a->dive_y0 = -ALIEN_H;
-        a->dive_x0 = a->x;
-        a->dive_target_x = game->player_x;
-        a->dive_swing = (a->x < game->player_x) ? 1.0f : -1.0f;
+        pAlien->bDiving = true;
+        pAlien->fDiveT = 0;
+        pAlien->fY = -ALIEN_H;
+        pAlien->fDiveY0 = -ALIEN_H;
+        pAlien->fDiveX0 = pAlien->fX;
+        pAlien->fDiveTargetX = pGame->fPlayerX;
+        pAlien->fDiveSwing = (pAlien->fX < pGame->fPlayerX) ? 1.0f : -1.0f;
         return;
     }
 
-    a->diving = false;
-    a->returning = true;
+    pAlien->bDiving = false;
+    pAlien->bReturning = true;
 }
 
-static void kill_alien(Game *game, int index, bool demo)
+static void kill_alien(Game *pGame, int iIndex, bool bDemo)
 {
-    Alien *a = &game->aliens[index];
-    if (!a->active)
+    Alien *pAlien = &pGame->aAliens[iIndex];
+    if (!pAlien->bActive)
         return;
 
-    spawn_explosion(game, a->x + ALIEN_W / 2.0f, a->y + ALIEN_H / 2.0f, false);
+    spawn_explosion(pGame, pAlien->fX + ALIEN_W / 2.0f, pAlien->fY + ALIEN_H / 2.0f, false);
 
-    if (a->escort_lead >= 0) {
-        Alien *lead = &game->aliens[a->escort_lead];
-        if (lead->active && lead->escorts_alive > 0)
-            lead->escorts_alive--;
+    if (pAlien->iEscortLead >= 0) {
+        Alien *lead = &pGame->aAliens[pAlien->iEscortLead];
+        if (lead->bActive && lead->iEscortsAlive > 0)
+            lead->iEscortsAlive--;
     }
 
-    if (a->type == ALIEN_FLAGSHIP && a->diving) {
-        for (int i = 0; i < MAX_ALIENS; i++) {
-            Alien *e = &game->aliens[i];
-            if (e->active && e->escort_lead == index) {
-                e->escort_lead = -1;
-                e->diving = true;
-                e->returning = false;
-                e->dive_t = 0.3f;
-                e->dive_x0 = e->x;
-                e->dive_y0 = e->y;
-                e->dive_duration = 1.6f;
-                e->dive_target_x = game->player_x;
-                e->dive_swing = (e->x < game->player_x) ? 1.0f : -1.0f;
-                e->next_shot = SDL_GetTicks() + 400;
+    if (pAlien->iType == ALIEN_FLAGSHIP && pAlien->bDiving) {
+        for (int iI = 0; iI < MAX_ALIENS; iI++) {
+            Alien *pExplosion = &pGame->aAliens[iI];
+            if (pExplosion->bActive && pExplosion->iEscortLead == iIndex) {
+                pExplosion->iEscortLead = -1;
+                pExplosion->bDiving = true;
+                pExplosion->bReturning = false;
+                pExplosion->fDiveT = 0.3f;
+                pExplosion->fDiveX0 = pExplosion->fX;
+                pExplosion->fDiveY0 = pExplosion->fY;
+                pExplosion->fDiveDuration = 1.6f;
+                pExplosion->fDiveTargetX = pGame->fPlayerX;
+                pExplosion->fDiveSwing = (pExplosion->fX < pGame->fPlayerX) ? 1.0f : -1.0f;
+                pExplosion->iNextShot = SDL_GetTicks() + 400;
             }
         }
     }
 
-    a->active = false;
-    game->alien_count--;
+    pAlien->bActive = false;
+    pGame->iAlienCount--;
 
-    if (demo)
+    if (bDemo)
         return;
 
-    int value;
-    switch (a->type) {
+    int iValue;
+    switch (pAlien->iType) {
     case ALIEN_BLUE:
-        value = a->diving ? 60 : 30;
+        iValue = pAlien->bDiving ? 60 : 30;
         break;
     case ALIEN_PURPLE:
-        value = a->diving ? 80 : 40;
+        iValue = pAlien->bDiving ? 80 : 40;
         break;
     case ALIEN_RED:
-        value = a->diving ? 100 : 50;
+        iValue = pAlien->bDiving ? 100 : 50;
         break;
     default:
-        if (!a->diving) {
-            value = 60;
-        } else if (a->escorts_at_dive == 2 && a->escorts_alive == 0) {
-            value = 800;
+        if (!pAlien->bDiving) {
+            iValue = 60;
+        } else if (pAlien->iEscortsAtDive == 2 && pAlien->iEscortsAlive == 0) {
+            iValue = 800;
         } else {
-            int n = a->escorts_alive;
-            if (n > 2)
-                n = 2;
-            value = FLAGSHIP_VALUES[n];
+            int iN = pAlien->iEscortsAlive;
+            if (iN > 2)
+                iN = 2;
+            iValue = FLAGSHIP_VALUES[iN];
         }
         break;
     }
 
-    game->score += value;
-    if (a->type == ALIEN_FLAGSHIP)
+    pGame->iScore += iValue;
+    if (pAlien->iType == ALIEN_FLAGSHIP)
         play_sequence(SOUND_FLAGSHIP_DEATH, SOUND_FLAGSHIP_DEATH_COUNT, 0.25f);
     else
         play_sequence(SOUND_ALIEN_DEATH, SOUND_ALIEN_DEATH_COUNT, 0.22f);
-    while (game->score >= game->next_extra_life) {
-        game->lives++;
-        game->next_extra_life += 7000;
-        play_sound(game, 0, 660.0f, 1320.0f, 0.3f, 0.4f);
+    while (pGame->iScore >= pGame->iNextExtraLife) {
+        pGame->iLives++;
+        pGame->iNextExtraLife += 7000;
+        play_sound(pGame, 0, 660.0f, 1320.0f, 0.3f, 0.4f);
     }
 }
 
-static void hit_player(Game *game, Uint32 now)
+static void hit_player(Game *pGame, Uint32 iNow)
 {
-    if (!game->player_alive || game->player_exploding)
+    if (!pGame->bPlayerAlive || pGame->bPlayerExploding)
         return;
 
-    game->player_alive = false;
-    game->player_exploding = true;
-    game->player_explode_start = now;
-    game->lives--;
+    pGame->bPlayerAlive = false;
+    pGame->bPlayerExploding = true;
+    pGame->iPlayerExplodeStart = iNow;
+    pGame->iLives--;
 
-    play_sound(game, 1, 0.0f, 0.0f, 0.5f, 0.7f);
+    play_sound(pGame, 1, 0.0f, 0.0f, 0.5f, 0.7f);
     play_sequence(SOUND_FLAGSHIP_DEATH, SOUND_FLAGSHIP_DEATH_COUNT, 0.25f);
 
-    spawn_explosion(game, game->player_x + PLAYER_W / 2.0f,
+    spawn_explosion(pGame, pGame->fPlayerX + PLAYER_W / 2.0f,
                     PLAYER_Y + PLAYER_H / 2.0f, true);
 
-    for (int i = 0; i < MAX_ENEMY_BULLETS; i++)
-        game->enemy_bullets[i].active = false;
+    for (int iI = 0; iI < MAX_ENEMY_BULLETS; iI++)
+        pGame->aEnemyBullets[iI].bActive = false;
 }
 
 /* ------------------------------------------------------------------------- */
 /*  Per-frame updates                                                        */
 /* ------------------------------------------------------------------------- */
 
-static void update_formation(Game *game, float dt)
+static void update_formation(Game *pGame, float fDt)
 {
-    game->formation_x += game->formation_dir * game->formation_speed * dt;
+    pGame->fFormationX += pGame->iFormationDir * pGame->fFormationSpeed * fDt;
 
-    if (game->formation_x > FORMATION_MAX_X) {
-        game->formation_x = FORMATION_MAX_X;
-        game->formation_dir = -1;
-    } else if (game->formation_x < FORMATION_MIN_X) {
-        game->formation_x = FORMATION_MIN_X;
-        game->formation_dir = 1;
+    if (pGame->fFormationX > FORMATION_MAX_X) {
+        pGame->fFormationX = FORMATION_MAX_X;
+        pGame->iFormationDir = -1;
+    } else if (pGame->fFormationX < FORMATION_MIN_X) {
+        pGame->fFormationX = FORMATION_MIN_X;
+        pGame->iFormationDir = 1;
     }
 
-    for (int i = 0; i < MAX_ALIENS; i++) {
-        Alien *a = &game->aliens[i];
-        if (!a->active || a->diving || a->returning || a->escort_lead >= 0)
+    for (int iI = 0; iI < MAX_ALIENS; iI++) {
+        Alien *pAlien = &pGame->aAliens[iI];
+        if (!pAlien->bActive || pAlien->bDiving || pAlien->bReturning || pAlien->iEscortLead >= 0)
             continue;
-        a->x = slot_x(game, a->row, a->col);
+        pAlien->fX = slot_x(pGame, pAlien->iRow, pAlien->iCol);
         /* Gentle bob so the swarm feels alive without flipping the sprites */
-        a->y = slot_y(a->row) + sinf(SDL_GetTicks() * 0.006f + a->col * 0.5f) * 2.0f;
+        pAlien->fY = slot_y(pAlien->iRow) + sinf(SDL_GetTicks() * 0.006f + pAlien->iCol * 0.5f) * 2.0f;
     }
 }
 
-static int count_divers(const Game *game)
+static int count_divers(const Game *pGame)
 {
-    int n = 0;
-    for (int i = 0; i < MAX_ALIENS; i++) {
-        const Alien *a = &game->aliens[i];
-        if (a->active && (a->diving || a->escort_lead >= 0))
-            n++;
+    int iN = 0;
+    for (int iI = 0; iI < MAX_ALIENS; iI++) {
+        const Alien *pAlien = &pGame->aAliens[iI];
+        if (pAlien->bActive && (pAlien->bDiving || pAlien->iEscortLead >= 0))
+            iN++;
     }
-    return n;
+    return iN;
 }
 
 /* How many aliens may be attacking at once: one at the start, more as the
  * wave is thinned out and as the player reaches later waves. */
-static int allowed_divers(const Game *game)
+static int allowed_divers(const Game *pGame)
 {
-    float cleared = 1.0f - (float)game->alien_count / 46.0f;
-    int allowed = 1 + (game->wave - 1) / 2;
+    float fCleared = 1.0f - (float)pGame->iAlienCount / 46.0f;
+    int allowed = 1 + (pGame->iWave - 1) / 2;
 
-    if (cleared > 0.4f)
+    if (fCleared > 0.4f)
         allowed++;
-    if (cleared > 0.7f)
+    if (fCleared > 0.7f)
         allowed++;
-    if (cleared > 0.9f)
+    if (fCleared > 0.9f)
         allowed++;
-    if (game->melee)
+    if (pGame->bMelee)
         allowed += 2;
     if (allowed > 6)
         allowed = 6;
     return allowed;
 }
 
-static void schedule_dive(Game *game, Uint32 now, bool demo)
+static void schedule_dive(Game *pGame, Uint32 iNow, bool bDemo)
 {
-    if (game->alien_count == 0 || now < game->next_dive)
+    if (pGame->iAlienCount == 0 || iNow < pGame->iNextDive)
         return;
 
-    float cleared = 1.0f - (float)game->alien_count / 46.0f;
-    if (cleared < 0.0f)
-        cleared = 0.0f;
+    float fCleared = 1.0f - (float)pGame->iAlienCount / 46.0f;
+    if (fCleared < 0.0f)
+        fCleared = 0.0f;
 
-    if (!demo && count_divers(game) >= allowed_divers(game)) {
-        game->next_dive = now + 200;
+    if (!bDemo && count_divers(pGame) >= allowed_divers(pGame)) {
+        pGame->iNextDive = iNow + 200;
         return;
     }
 
-    Uint32 interval;
-    if (demo) {
-        interval = 900 + rand() % 600;
-    } else if (game->melee) {
-        interval = 300 + rand() % 300;
+    Uint32 iInterval;
+    if (bDemo) {
+        iInterval = 900 + rand() % 600;
+    } else if (pGame->bMelee) {
+        iInterval = 300 + rand() % 300;
     } else {
-        int base = 2200 - game->wave * 120 - (int)(cleared * 900);
-        if (base < 600)
-            base = 600;
-        interval = base + rand() % 600;
+        int iBase = 2200 - pGame->iWave * 120 - (int)(fCleared * 900);
+        if (iBase < 600)
+            iBase = 600;
+        iInterval = iBase + rand() % 600;
     }
-    game->next_dive = now + interval;
+    pGame->iNextDive = iNow + iInterval;
 
-    int candidates[MAX_ALIENS];
-    int n = 0;
-    for (int i = 0; i < MAX_ALIENS; i++) {
-        Alien *a = &game->aliens[i];
-        if (a->active && !a->diving && !a->returning && a->escort_lead < 0)
-            candidates[n++] = i;
+    int aiCandidates[MAX_ALIENS];
+    int iN = 0;
+    for (int iI = 0; iI < MAX_ALIENS; iI++) {
+        Alien *pAlien = &pGame->aAliens[iI];
+        if (pAlien->bActive && !pAlien->bDiving && !pAlien->bReturning && pAlien->iEscortLead < 0)
+            aiCandidates[iN++] = iI;
     }
-    if (n == 0)
+    if (iN == 0)
         return;
 
-    int pick = candidates[rand() % n];
+    int iPick = aiCandidates[rand() % iN];
 
     /* Flagships bring their escort convoy once the wave is warmed up */
-    if (!demo && game->aliens[pick].type == ALIEN_FLAGSHIP &&
-        (cleared > 0.25f || game->wave > 1)) {
-        attach_escorts(game, pick);
-        start_dive(game, pick);
+    if (!bDemo && pGame->aAliens[iPick].iType == ALIEN_FLAGSHIP &&
+        (fCleared > 0.25f || pGame->iWave > 1)) {
+        attach_escorts(pGame, iPick);
+        start_dive(pGame, iPick);
         return;
     }
 
-    start_dive(game, pick);
+    start_dive(pGame, iPick);
 }
 
-static void update_dives(Game *game, float dt, Uint32 now, bool demo)
+static void update_dives(Game *pGame, float fDt, Uint32 iNow, bool bDemo)
 {
-    schedule_dive(game, now, demo);
+    schedule_dive(pGame, iNow, bDemo);
 
-    for (int i = 0; i < MAX_ALIENS; i++) {
-        Alien *a = &game->aliens[i];
-        if (!a->active)
+    for (int iI = 0; iI < MAX_ALIENS; iI++) {
+        Alien *pAlien = &pGame->aAliens[iI];
+        if (!pAlien->bActive)
             continue;
 
         /* Escorts ride along with their flagship */
-        if (a->escort_lead >= 0) {
-            Alien *lead = &game->aliens[a->escort_lead];
-            if (lead->active && lead->diving) {
-                a->x = lead->x + a->escort_side * 60.0f;
-                a->y = lead->y + 40.0f;
-                maybe_shoot(game, a, now);
+        if (pAlien->iEscortLead >= 0) {
+            Alien *lead = &pGame->aAliens[pAlien->iEscortLead];
+            if (lead->bActive && lead->bDiving) {
+                pAlien->fX = lead->fX + pAlien->fEscortSide * 60.0f;
+                pAlien->fY = lead->fY + 40.0f;
+                maybe_shoot(pGame, pAlien, iNow);
                 continue;
             }
-            a->escort_lead = -1;
+            pAlien->iEscortLead = -1;
         }
 
-        if (a->returning) {
-            float tx = slot_x(game, a->row, a->col);
-            float ty = slot_y(a->row);
-            a->x += (tx - a->x) * dt * 6.0f;
-            a->y += 160.0f * dt;
-            if (a->y >= ty) {
-                a->y = ty;
-                a->x = tx;
-                a->returning = false;
+        if (pAlien->bReturning) {
+            float fTx = slot_x(pGame, pAlien->iRow, pAlien->iCol);
+            float fTy = slot_y(pAlien->iRow);
+            pAlien->fX += (fTx - pAlien->fX) * fDt * 6.0f;
+            pAlien->fY += 160.0f * fDt;
+            if (pAlien->fY >= fTy) {
+                pAlien->fY = fTy;
+                pAlien->fX = fTx;
+                pAlien->bReturning = false;
             }
             continue;
         }
 
-        if (!a->diving)
+        if (!pAlien->bDiving)
             continue;
 
-        a->dive_t += dt / a->dive_duration;
-        float t = a->dive_t;
+        pAlien->fDiveT += fDt / pAlien->fDiveDuration;
+        float fT = pAlien->fDiveT;
 
-        if (t >= 1.0f) {
-            finish_dive(game, i);
+        if (fT >= 1.0f) {
+            finish_dive(pGame, iI);
             continue;
         }
 
-        a->y = a->dive_y0 + (SCREEN_HEIGHT + 50.0f - a->dive_y0) * t;
+        pAlien->fY = pAlien->fDiveY0 + (SCREEN_HEIGHT + 50.0f - pAlien->fDiveY0) * fT;
 
-        float amp, freq;
-        switch (a->type) {
-        case ALIEN_BLUE: amp = 55.0f; freq = 1.6f; break;
-        case ALIEN_PURPLE: amp = 115.0f; freq = 1.1f; break;
-        case ALIEN_RED: amp = 75.0f; freq = 1.3f; break;
-        default: amp = 70.0f; freq = 1.3f; break;
+        float fAmp, fFreq;
+        switch (pAlien->iType) {
+        case ALIEN_BLUE: fAmp = 55.0f; fFreq = 1.6f; break;
+        case ALIEN_PURPLE: fAmp = 115.0f; fFreq = 1.1f; break;
+        case ALIEN_RED: fAmp = 75.0f; fFreq = 1.3f; break;
+        default: fAmp = 70.0f; fFreq = 1.3f; break;
         }
 
-        float base = a->dive_x0 + (a->dive_target_x - a->dive_x0) * t;
-        a->x = base + sinf(t * PI * freq) * amp * a->dive_swing;
+        float fBase = pAlien->fDiveX0 + (pAlien->fDiveTargetX - pAlien->fDiveX0) * fT;
+        pAlien->fX = fBase + sinf(fT * PI * fFreq) * fAmp * pAlien->fDiveSwing;
 
-        if (game->melee && !demo)
-            a->x += (game->player_x - a->x) * dt * 1.2f;
+        if (pGame->bMelee && !bDemo)
+            pAlien->fX += (pGame->fPlayerX - pAlien->fX) * fDt * 1.2f;
 
-        if (a->x < 0)
-            a->x = 0;
-        if (a->x > SCREEN_WIDTH - ALIEN_W)
-            a->x = SCREEN_WIDTH - ALIEN_W;
+        if (pAlien->fX < 0)
+            pAlien->fX = 0;
+        if (pAlien->fX > SCREEN_WIDTH - ALIEN_W)
+            pAlien->fX = SCREEN_WIDTH - ALIEN_W;
 
-        maybe_shoot(game, a, now);
+        maybe_shoot(pGame, pAlien, iNow);
     }
 }
 
-static void update_bullets(Game *game, float dt, Uint32 now, bool demo)
+static void update_bullets(Game *pGame, float fDt, Uint32 iNow, bool bDemo)
 {
     /* Player shots */
-    for (int i = 0; i < MAX_BULLETS; i++) {
-        Bullet *b = &game->bullets[i];
-        if (!b->active)
+    for (int iI = 0; iI < MAX_BULLETS; iI++) {
+        Bullet *pBullet = &pGame->aBullets[iI];
+        if (!pBullet->bActive)
             continue;
 
-        b->x += b->vx * dt;
-        b->y += b->vy * dt;
-        if (b->y + BULLET_H < 0) {
-            b->active = false;
+        pBullet->fX += pBullet->fVx * fDt;
+        pBullet->fY += pBullet->fVy * fDt;
+        if (pBullet->fY + BULLET_H < 0) {
+            pBullet->bActive = false;
             continue;
         }
 
-        for (int j = 0; j < MAX_ALIENS; j++) {
-            Alien *a = &game->aliens[j];
-            if (!a->active)
+        for (int iJ = 0; iJ < MAX_ALIENS; iJ++) {
+            Alien *pAlien = &pGame->aAliens[iJ];
+            if (!pAlien->bActive)
                 continue;
-            if (rects_overlap(b->x, b->y, BULLET_W, BULLET_H,
-                              a->x, a->y, ALIEN_W, ALIEN_H)) {
-                b->active = false;
-                kill_alien(game, j, demo);
+            if (rects_overlap(pBullet->fX, pBullet->fY, BULLET_W, BULLET_H,
+                              pAlien->fX, pAlien->fY, ALIEN_W, ALIEN_H)) {
+                pBullet->bActive = false;
+                kill_alien(pGame, iJ, bDemo);
                 break;
             }
         }
     }
 
     /* Enemy shots */
-    for (int i = 0; i < MAX_ENEMY_BULLETS; i++) {
-        Bullet *b = &game->enemy_bullets[i];
-        if (!b->active)
+    for (int iI = 0; iI < MAX_ENEMY_BULLETS; iI++) {
+        Bullet *pBullet = &pGame->aEnemyBullets[iI];
+        if (!pBullet->bActive)
             continue;
 
-        b->x += b->vx * dt;
-        b->y += b->vy * dt;
+        pBullet->fX += pBullet->fVx * fDt;
+        pBullet->fY += pBullet->fVy * fDt;
 
-        if (b->y > SCREEN_HEIGHT + BULLET_H || b->x < -BULLET_W ||
-            b->x > SCREEN_WIDTH) {
-            b->active = false;
+        if (pBullet->fY > SCREEN_HEIGHT + BULLET_H || pBullet->fX < -BULLET_W ||
+            pBullet->fX > SCREEN_WIDTH) {
+            pBullet->bActive = false;
             continue;
         }
 
-        if (!demo && game->player_alive && now >= game->invuln_until &&
-            rects_overlap(b->x, b->y, BULLET_W, BULLET_H,
-                          game->player_x, PLAYER_Y, PLAYER_W, PLAYER_H)) {
-            b->active = false;
-            hit_player(game, now);
+        if (!bDemo && pGame->bPlayerAlive && iNow >= pGame->iInvulnUntil &&
+            rects_overlap(pBullet->fX, pBullet->fY, BULLET_W, BULLET_H,
+                          pGame->fPlayerX, PLAYER_Y, PLAYER_W, PLAYER_H)) {
+            pBullet->bActive = false;
+            hit_player(pGame, iNow);
         }
     }
 }
 
-static void update_player(Game *game, float dt)
+static void update_player(Game *pGame, float fDt)
 {
-    if (!game->player_alive || game->player_exploding)
+    if (!pGame->bPlayerAlive || pGame->bPlayerExploding)
         return;
 
-    const Uint8 *keys = SDL_GetKeyboardState(NULL);
-    if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A])
-        game->player_x -= PLAYER_SPEED * dt;
-    if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D])
-        game->player_x += PLAYER_SPEED * dt;
+    const Uint8 *pKeys = SDL_GetKeyboardState(NULL);
+    if (pKeys[SDL_SCANCODE_LEFT] || pKeys[SDL_SCANCODE_A])
+        pGame->fPlayerX -= PLAYER_SPEED * fDt;
+    if (pKeys[SDL_SCANCODE_RIGHT] || pKeys[SDL_SCANCODE_D])
+        pGame->fPlayerX += PLAYER_SPEED * fDt;
 
-    if (game->player_x < 0)
-        game->player_x = 0;
-    if (game->player_x > SCREEN_WIDTH - PLAYER_W)
-        game->player_x = SCREEN_WIDTH - PLAYER_W;
+    if (pGame->fPlayerX < 0)
+        pGame->fPlayerX = 0;
+    if (pGame->fPlayerX > SCREEN_WIDTH - PLAYER_W)
+        pGame->fPlayerX = SCREEN_WIDTH - PLAYER_W;
 }
 
-static void update_demo_player(Game *game, float dt, Uint32 now)
+static void update_demo_player(Game *pGame, float fDt, Uint32 iNow)
 {
-    static Uint32 demo_next_shot = 0;
+    static Uint32 iDemoNextShot = 0;
 
     /* Chase the lowest diving alien */
-    float target = SCREEN_WIDTH / 2.0f;
-    Alien *best = NULL;
-    for (int i = 0; i < MAX_ALIENS; i++) {
-        Alien *a = &game->aliens[i];
-        if (a->active && a->diving && (!best || a->y > best->y))
-            best = a;
+    float fTargetX = SCREEN_WIDTH / 2.0f;
+    Alien *iBest = NULL;
+    for (int iI = 0; iI < MAX_ALIENS; iI++) {
+        Alien *pAlien = &pGame->aAliens[iI];
+        if (pAlien->bActive && pAlien->bDiving && (!iBest || pAlien->fY > iBest->fY))
+            iBest = pAlien;
     }
-    if (best)
-        target = best->x + ALIEN_W / 2.0f - PLAYER_W / 2.0f;
+    if (iBest)
+        fTargetX = iBest->fX + ALIEN_W / 2.0f - PLAYER_W / 2.0f;
 
-    float diff = target - game->player_x;
-    float step = PLAYER_SPEED * 0.8f * dt;
-    if (fabsf(diff) < step)
-        game->player_x = target;
+    float fDiff = fTargetX - pGame->fPlayerX;
+    float fStep = PLAYER_SPEED * 0.8f * fDt;
+    if (fabsf(fDiff) < fStep)
+        pGame->fPlayerX = fTargetX;
     else
-        game->player_x += diff > 0 ? step : -step;
+        pGame->fPlayerX += fDiff > 0 ? fStep : -fStep;
 
-    if (game->player_x < 0)
-        game->player_x = 0;
-    if (game->player_x > SCREEN_WIDTH - PLAYER_W)
-        game->player_x = SCREEN_WIDTH - PLAYER_W;
+    if (pGame->fPlayerX < 0)
+        pGame->fPlayerX = 0;
+    if (pGame->fPlayerX > SCREEN_WIDTH - PLAYER_W)
+        pGame->fPlayerX = SCREEN_WIDTH - PLAYER_W;
 
-    if (best && !any_player_bullet_active(game) && now >= demo_next_shot) {
-        spawn_player_bullet(game);
-        demo_next_shot = now + 500;
+    if (iBest && !any_player_bullet_active(pGame) && iNow >= iDemoNextShot) {
+        spawn_player_bullet(pGame);
+        iDemoNextShot = iNow + 500;
     }
 }
 
-static void check_player_hits(Game *game, Uint32 now)
+static void check_player_hits(Game *pGame, Uint32 iNow)
 {
-    if (!game->player_alive || now < game->invuln_until)
+    if (!pGame->bPlayerAlive || iNow < pGame->iInvulnUntil)
         return;
 
-    for (int i = 0; i < MAX_ALIENS; i++) {
-        Alien *a = &game->aliens[i];
-        if (!a->active)
+    for (int iI = 0; iI < MAX_ALIENS; iI++) {
+        Alien *pAlien = &pGame->aAliens[iI];
+        if (!pAlien->bActive)
             continue;
-        if (rects_overlap(a->x, a->y, ALIEN_W, ALIEN_H,
-                          game->player_x, PLAYER_Y, PLAYER_W, PLAYER_H)) {
-            kill_alien(game, i, false);
-            hit_player(game, now);
+        if (rects_overlap(pAlien->fX, pAlien->fY, ALIEN_W, ALIEN_H,
+                          pGame->fPlayerX, PLAYER_Y, PLAYER_W, PLAYER_H)) {
+            kill_alien(pGame, iI, false);
+            hit_player(pGame, iNow);
             break;
         }
     }
 }
 
-static void check_wave(Game *game)
+static void check_wave(Game *pGame)
 {
-    if (game->alien_count == 0) {
-        if (game->mode == MODE_PLAY) {
-            game->wave++;
-            if (game->formation_speed < 70.0f)
-                game->formation_speed += 6.0f;
+    if (pGame->iAlienCount == 0) {
+        if (pGame->eMode == MODE_PLAY) {
+            pGame->iWave++;
+            if (pGame->fFormationSpeed < 70.0f)
+                pGame->fFormationSpeed += 6.0f;
         }
-        spawn_formation(game);
-        memset(game->enemy_bullets, 0, sizeof game->enemy_bullets);
+        spawn_formation(pGame);
+        memset(pGame->aEnemyBullets, 0, sizeof pGame->aEnemyBullets);
         return;
     }
 
-    if (game->mode == MODE_PLAY && game->alien_count <= 6)
-        game->melee = true;
+    if (pGame->eMode == MODE_PLAY && pGame->iAlienCount <= 6)
+        pGame->bMelee = true;
 }
 
 /* ------------------------------------------------------------------------- */
 /*  Public API                                                               */
 /* ------------------------------------------------------------------------- */
 
-bool initGame(Game *game)
+bool initGame(Game *pGame)
 {
-    memset(game, 0, sizeof *game);
+    memset(pGame, 0, sizeof *pGame);
     srand((unsigned)time(NULL));
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
@@ -1147,83 +1147,83 @@ bool initGame(Game *game)
     }
 
     /* Largest exact 3:4 window: 90% of the display height (target 3x cap) */
-    int win_h = SCREEN_HEIGHT * DEFAULT_SCALE;
-    int desk_w = 0, desk_h = 0;
+    int iWinH = SCREEN_HEIGHT * DEFAULT_SCALE;
+    int iDeskW = 0, iDeskH = 0;
 
-    SDL_DisplayMode mode;
-    if (SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.w > 0 && mode.h > 0) {
-        desk_w = mode.w;
-        desk_h = mode.h;
+    SDL_DisplayMode displayMode;
+    if (SDL_GetDesktopDisplayMode(0, &displayMode) == 0 && displayMode.w > 0 && displayMode.h > 0) {
+        iDeskW = displayMode.w;
+        iDeskH = displayMode.h;
     } else {
         SDL_Rect usable;
         if (SDL_GetDisplayUsableBounds(0, &usable) == 0) {
-            desk_w = usable.w;
-            desk_h = usable.h;
+            iDeskW = usable.w;
+            iDeskH = usable.h;
         }
     }
-    if (desk_w > 0 && desk_h > 0) {
-        int max_h = desk_h * 90 / 100;
-        int max_w = desk_w - 20;
-        int h_by_w = max_w * 4 / 3;           /* height limited by width */
-        if (h_by_w < max_h)
-            max_h = h_by_w;
-        win_h = max_h;
+    if (iDeskW > 0 && iDeskH > 0) {
+        int iMaxH = iDeskH * 90 / 100;
+        int iMaxW = iDeskW - 20;
+        int iHByW = iMaxW * 4 / 3;           /* height limited by width */
+        if (iHByW < iMaxH)
+            iMaxH = iHByW;
+        iWinH = iMaxH;
     }
-    int win_w = win_h * 3 / 4;
+    int iWinW = iWinH * 3 / 4;
 
-    game->window = SDL_CreateWindow("Galaxian",
+    pGame->pWindow = SDL_CreateWindow("Galaxian",
                                    SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                   win_w, win_h,
+                                   iWinW, iWinH,
                                    SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
-    if (!game->window) {
+    if (!pGame->pWindow) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
         return false;
     }
 
     /* If the window manager clamped the window, restore the 3:4 shape */
-    int aw = 0, ah = 0;
+    int iAw = 0, iAh = 0;
 
-    SDL_GetWindowSize(game->window, &aw, &ah);
-    SDL_SetWindowSize(game->window, win_w, win_h);
-    SDL_GetWindowSize(game->window, &aw, &ah);
+    SDL_GetWindowSize(pGame->pWindow, &iAw, &iAh);
+    SDL_SetWindowSize(pGame->pWindow, iWinW, iWinH);
+    SDL_GetWindowSize(pGame->pWindow, &iAw, &iAh);
 
-    if (aw > 0 && ah > 0 && aw * 4 != ah * 3) {
-        int fit_h = ah;
-        int fit_w = fit_h * 3 / 4;
-        if (fit_w > aw) {
-            fit_w = aw;
-            fit_h = fit_w * 4 / 3;
+    if (iAw > 0 && iAh > 0 && iAw * 4 != iAh * 3) {
+        int iFitH = iAh;
+        int iFitW = iFitH * 3 / 4;
+        if (iFitW > iAw) {
+            iFitW = iAw;
+            iFitH = iFitW * 4 / 3;
         }
-        SDL_SetWindowSize(game->window, fit_w, fit_h);
-        SDL_GetWindowSize(game->window, &aw, &ah);
+        SDL_SetWindowSize(pGame->pWindow, iFitW, iFitH);
+        SDL_GetWindowSize(pGame->pWindow, &iAw, &iAh);
     }
     fprintf(stderr, "Galaxian window: %dx%d (desktop %dx%d)\n",
-            aw, ah, desk_w, desk_h);
+            iAw, iAh, iDeskW, iDeskH);
 
-    game->renderer = SDL_CreateRenderer(game->window, -1, SDL_RENDERER_ACCELERATED);
-    if (!game->renderer)
-        game->renderer = SDL_CreateRenderer(game->window, -1, SDL_RENDERER_SOFTWARE);
-    if (!game->renderer) {
+    pGame->pRenderer = SDL_CreateRenderer(pGame->pWindow, -1, SDL_RENDERER_ACCELERATED);
+    if (!pGame->pRenderer)
+        pGame->pRenderer = SDL_CreateRenderer(pGame->pWindow, -1, SDL_RENDERER_SOFTWARE);
+    if (!pGame->pRenderer) {
         fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
-        SDL_DestroyWindow(game->window);
+        SDL_DestroyWindow(pGame->pWindow);
         SDL_Quit();
         return false;
     }
 
-    SDL_SetRenderDrawBlendMode(game->renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawBlendMode(pGame->pRenderer, SDL_BLENDMODE_BLEND);
 
-    game->target = SDL_CreateTexture(game->renderer, SDL_PIXELFORMAT_ARGB8888,
+    pGame->pTarget = SDL_CreateTexture(pGame->pRenderer, SDL_PIXELFORMAT_ARGB8888,
                                      SDL_TEXTUREACCESS_TARGET,
                                      SCREEN_WIDTH, SCREEN_HEIGHT);
-    if (!game->target) {
+    if (!pGame->pTarget) {
         fprintf(stderr, "SDL_CreateTexture failed: %s\n", SDL_GetError());
-        SDL_DestroyRenderer(game->renderer);
-        SDL_DestroyWindow(game->window);
+        SDL_DestroyRenderer(pGame->pRenderer);
+        SDL_DestroyWindow(pGame->pWindow);
         SDL_Quit();
         return false;
     }
-    SDL_SetTextureBlendMode(game->target, SDL_BLENDMODE_NONE);
+    SDL_SetTextureBlendMode(pGame->pTarget, SDL_BLENDMODE_NONE);
 
     SDL_AudioSpec want, have;
     SDL_zero(want);
@@ -1232,163 +1232,163 @@ bool initGame(Game *game)
     want.channels = 1;
     want.samples = 512;
     want.callback = audio_callback;
-    want.userdata = game;
-    game->audio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (game->audio)
-        SDL_PauseAudioDevice(game->audio, 0);
+    want.userdata = pGame;
+    pGame->iAudio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (pGame->iAudio)
+        SDL_PauseAudioDevice(pGame->iAudio, 0);
 
-    game->running = true;
-    enter_attract(game);
+    pGame->bRunning = true;
+    enter_attract(pGame);
     return true;
 }
 
-void handleEvents(Game *game)
+void handleEvents(Game *pGame)
 {
     SDL_Event event;
 
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_QUIT) {
-            game->running = false;
+            pGame->bRunning = false;
         } else if (event.type == SDL_WINDOWEVENT &&
                    event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED &&
-                   !game->fullscreen) {
+                   !pGame->bFullscreen) {
             /* Keep the 3:4 aspect when the window is resized */
-            int ww = event.window.data1;
-            int wh = event.window.data2;
-            if (ww > 0 && wh > 0 && abs(ww * 4 - wh * 3) > 4) {
-                int h = wh;
-                int w = h * 3 / 4;
-                if (w > ww) {
-                    w = ww;
-                    h = w * 4 / 3;
+            int iWw = event.window.data1;
+            int iWh = event.window.data2;
+            if (iWw > 0 && iWh > 0 && abs(iWw * 4 - iWh * 3) > 4) {
+                int iH = iWh;
+                int iW = iH * 3 / 4;
+                if (iW > iWw) {
+                    iW = iWw;
+                    iH = iW * 4 / 3;
                 }
-                SDL_SetWindowSize(game->window, w, h);
+                SDL_SetWindowSize(pGame->pWindow, iW, iH);
             }
         } else if (event.type == SDL_KEYDOWN && event.key.repeat == 0) {
-            SDL_Scancode sc = event.key.keysym.scancode;
+            SDL_Scancode eSc = event.key.keysym.scancode;
 
-            if (sc == SDL_SCANCODE_F11) {
-                game->fullscreen = !game->fullscreen;
-                SDL_SetWindowFullscreen(game->window,
-                    game->fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-            } else if (sc == SDL_SCANCODE_ESCAPE) {
-                game->running = false;
-            } else if (game->mode == MODE_ATTRACT) {
-                if ((sc == SDL_SCANCODE_SPACE || sc == SDL_SCANCODE_RETURN) &&
-                    !game->starting) {
-                    game->starting = true;
-                    game->mode_timer = SDL_GetTicks();
+            if (eSc == SDL_SCANCODE_F11) {
+                pGame->bFullscreen = !pGame->bFullscreen;
+                SDL_SetWindowFullscreen(pGame->pWindow,
+                    pGame->bFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+            } else if (eSc == SDL_SCANCODE_ESCAPE) {
+                pGame->bRunning = false;
+            } else if (pGame->eMode == MODE_ATTRACT) {
+                if ((eSc == SDL_SCANCODE_SPACE || eSc == SDL_SCANCODE_RETURN) &&
+                    !pGame->bStarting) {
+                    pGame->bStarting = true;
+                    pGame->iModeTimer = SDL_GetTicks();
                 }
-            } else if (game->mode == MODE_PLAY) {
-                if (sc == SDL_SCANCODE_SPACE && game->player_alive &&
-                    !game->player_exploding &&
-                    !any_player_bullet_active(game)) {
-                    spawn_player_bullet(game);
-                    play_sound(game, 1, 0.0f, 0.0f, 0.13f, 0.5f);
+            } else if (pGame->eMode == MODE_PLAY) {
+                if (eSc == SDL_SCANCODE_SPACE && pGame->bPlayerAlive &&
+                    !pGame->bPlayerExploding &&
+                    !any_player_bullet_active(pGame)) {
+                    spawn_player_bullet(pGame);
+                    play_sound(pGame, 1, 0.0f, 0.0f, 0.13f, 0.5f);
                 }
-            } else if (game->mode == MODE_GAMEOVER) {
-                if (sc == SDL_SCANCODE_SPACE || sc == SDL_SCANCODE_RETURN)
-                    enter_attract(game);
+            } else if (pGame->eMode == MODE_GAMEOVER) {
+                if (eSc == SDL_SCANCODE_SPACE || eSc == SDL_SCANCODE_RETURN)
+                    enter_attract(pGame);
             }
         }
     }
 }
 
-void updateGame(Game *game)
+void updateGame(Game *pGame)
 {
-    static Uint32 last = 0;
-    Uint32 now = SDL_GetTicks();
-    float dt = last ? (now - last) / 1000.0f : 1.0f / 60.0f;
-    if (dt > 0.05f)
-        dt = 0.05f;
-    last = now;
+    static Uint32 iLast = 0;
+    Uint32 iNow = SDL_GetTicks();
+    float fDt = iLast ? (iNow - iLast) / 1000.0f : 1.0f / 60.0f;
+    if (fDt > 0.05f)
+        fDt = 0.05f;
+    iLast = iNow;
 
-    if (game->mode == MODE_GAMEOVER && now - game->mode_timer > GAMEOVER_TIME)
-        enter_attract(game);
+    if (pGame->eMode == MODE_GAMEOVER && iNow - pGame->iModeTimer > GAMEOVER_TIME)
+        enter_attract(pGame);
 
     /* Let the title spin out before the game begins */
-    if (game->mode == MODE_ATTRACT && game->starting &&
-        now - game->mode_timer >= TITLE_OUT_TIME)
-        start_game(game);
+    if (pGame->eMode == MODE_ATTRACT && pGame->bStarting &&
+        iNow - pGame->iModeTimer >= TITLE_OUT_TIME)
+        start_game(pGame);
 
-    bool demo = game->mode != MODE_PLAY;
+    bool bDemo = pGame->eMode != MODE_PLAY;
 
     /* Background swarm hum only while actually playing, after the intro tune */
-    game->swarm_on = game->mode == MODE_PLAY && game->alien_count > 0 &&
-                     !intro_playing;
-    int tones = game->alien_count;
-    if (tones > 3)
-        tones = 3;
-    game->swarm_tones = tones;
+    pGame->bSwarmOn = pGame->eMode == MODE_PLAY && pGame->iAlienCount > 0 &&
+                     !bIntroPlaying;
+    int iTones = pGame->iAlienCount;
+    if (iTones > 3)
+        iTones = 3;
+    pGame->iSwarmTones = iTones;
 
     /* Tempo rises as the swarm is thinned out */
-    float cleared = 1.0f - (float)game->alien_count / 46.0f;
-    if (cleared < 0.0f)
-        cleared = 0.0f;
-    game->swarm_rate = 0.45f + cleared * 2.5f;
+    float fCleared = 1.0f - (float)pGame->iAlienCount / 46.0f;
+    if (fCleared < 0.0f)
+        fCleared = 0.0f;
+    pGame->fSwarmRate = 0.45f + fCleared * 2.5f;
 
-    update_formation(game, dt);
-    update_dives(game, dt, now, demo);
-    update_siren(game);
-    update_bullets(game, dt, now, demo);
-    update_explosions(game, now);
-    update_melody(game, now);
+    update_formation(pGame, fDt);
+    update_dives(pGame, fDt, iNow, bDemo);
+    update_siren(pGame);
+    update_bullets(pGame, fDt, iNow, bDemo);
+    update_explosions(pGame, iNow);
+    update_melody(pGame, iNow);
 
-    if (demo)
-        update_demo_player(game, dt, now);
+    if (bDemo)
+        update_demo_player(pGame, fDt, iNow);
     else
-        update_player(game, dt);
+        update_player(pGame, fDt);
 
-    if (game->mode == MODE_PLAY)
-        check_player_hits(game, now);
+    if (pGame->eMode == MODE_PLAY)
+        check_player_hits(pGame, iNow);
 
-    if (game->mode == MODE_PLAY && game->player_exploding &&
-        now - game->player_explode_start > PLAYER_EXPLOSION_TIME) {
-        game->player_exploding = false;
-        if (game->lives > 0) {
-            reset_player(game);
+    if (pGame->eMode == MODE_PLAY && pGame->bPlayerExploding &&
+        iNow - pGame->iPlayerExplodeStart > PLAYER_EXPLOSION_TIME) {
+        pGame->bPlayerExploding = false;
+        if (pGame->iLives > 0) {
+            reset_player(pGame);
         } else {
-            game->mode = MODE_GAMEOVER;
-            game->mode_timer = now;
-            game->player_alive = false;
+            pGame->eMode = MODE_GAMEOVER;
+            pGame->iModeTimer = iNow;
+            pGame->bPlayerAlive = false;
         }
     }
 
-    check_wave(game);
+    check_wave(pGame);
 }
 
 /* ------------------------------------------------------------------------- */
 /*  Rendering                                                                */
 /* ------------------------------------------------------------------------- */
 
-static void draw_bitmap(SDL_Renderer *r, const char *const *rows, int w, int h,
-                        float x, float y, int px,
+static void draw_bitmap(SDL_Renderer *pRenderer, const char *const *aRows, int iW, int iH,
+                        float fX, float fY, int iPx,
                         SDL_Color body, SDL_Color hi, SDL_Color accent)
 {
-    for (int j = 0; j < h; j++) {
-        for (int i = 0; i < w && rows[j][i]; i++) {
-            char c = rows[j][i];
-            SDL_Color col;
-            if (c == '#')
-                col = body;
-            else if (c == '+')
-                col = hi;
-            else if (c == '.')
-                col = accent;
+    for (int iJ = 0; iJ < iH; iJ++) {
+        for (int iI = 0; iI < iW && aRows[iJ][iI]; iI++) {
+            char cCh = aRows[iJ][iI];
+            SDL_Color colorPixel;
+            if (cCh == '#')
+                colorPixel = body;
+            else if (cCh == '+')
+                colorPixel = hi;
+            else if (cCh == '.')
+                colorPixel = accent;
             else
                 continue;
-            SDL_SetRenderDrawColor(r, col.r, col.g, col.b, 255);
-            SDL_Rect p = { (int)x + i * px, (int)y + j * px, px, px };
-            SDL_RenderFillRect(r, &p);
+            SDL_SetRenderDrawColor(pRenderer, colorPixel.r, colorPixel.g, colorPixel.b, 255);
+            SDL_Rect rectP = { (int)fX + iI * iPx, (int)fY + iJ * iPx, iPx, iPx };
+            SDL_RenderFillRect(pRenderer, &rectP);
         }
     }
 }
 
-static void draw_alien(SDL_Renderer *r, const Alien *a, Uint32 now)
+static void draw_alien(SDL_Renderer *pRenderer, const Alien *pAlien, Uint32 iNow)
 {
     SDL_Color body, hi, accent;
 
-    switch (a->type) {
+    switch (pAlien->iType) {
     case ALIEN_BLUE:
         body = (SDL_Color){ 0, 170, 190, 255 };
         hi = (SDL_Color){ 230, 40, 40, 255 };
@@ -1411,54 +1411,54 @@ static void draw_alien(SDL_Renderer *r, const Alien *a, Uint32 now)
         break;
     }
 
-    const char *const *sprite;
-    int w = 13, h = 8;
-    float y = a->y;
+    const char *const *aSprite;
+    int iW = 13, iH = 8;
+    float fY = pAlien->fY;
 
-    if (a->type == ALIEN_FLAGSHIP) {
-        sprite = SPRITE_FLAGSHIP_A;
-        w = 11;
-        h = 11;
-        y = a->y - 6.0f; /* centre the taller art on the hitbox */
+    if (pAlien->iType == ALIEN_FLAGSHIP) {
+        aSprite = SPRITE_FLAGSHIP_A;
+        iW = 11;
+        iH = 11;
+        fY = pAlien->fY - 6.0f; /* centre the taller art on the hitbox */
     } else {
         /* Wing-flap animation cycles through the three ROM frames */
-        static const char *const *const frames[] = {
+        static const char *const *const aFrames[] = {
             SPRITE_ESCORT_A, SPRITE_ESCORT_B, SPRITE_ESCORT_C, SPRITE_ESCORT_B,
         };
-        sprite = frames[(now / 180) % 4];
+        aSprite = aFrames[(iNow / 180) % 4];
     }
 
-    draw_bitmap(r, sprite, w, h, a->x - (a->type == ALIEN_FLAGSHIP ? 0.0f : 4.0f), y, 4, body, hi, accent);
+    draw_bitmap(pRenderer, aSprite, iW, iH, pAlien->fX - (pAlien->iType == ALIEN_FLAGSHIP ? 0.0f : 4.0f), fY, 4, body, hi, accent);
 }
 
-static void draw_explosion(SDL_Renderer *r, const Explosion *e, Uint32 now)
+static void draw_explosion(SDL_Renderer *pRenderer, const Explosion *pExplosion, Uint32 iNow)
 {
-    Uint32 dur = e->big ? PLAYER_EXPLOSION_TIME : EXPLOSION_TIME;
-    Uint32 elapsed = now - e->start;
-    if (elapsed >= dur)
+    Uint32 iDur = pExplosion->bBig ? PLAYER_EXPLOSION_TIME : EXPLOSION_TIME;
+    Uint32 iElapsed = iNow - pExplosion->iStart;
+    if (iElapsed >= iDur)
         return;
 
-    float t = (float)elapsed / dur;
-    float radius = (e->big ? 12.0f : 5.0f) + (e->big ? 70.0f : 28.0f) * t;
-    int fragments = e->big ? 14 : 8;
-    int size = (int)((1.0f - t) * (e->big ? 10.0f : 5.0f)) + 1;
+    float fT = (float)iElapsed / iDur;
+    float fRadius = (pExplosion->bBig ? 12.0f : 5.0f) + (pExplosion->bBig ? 70.0f : 28.0f) * fT;
+    int iFragments = pExplosion->bBig ? 14 : 8;
+    int iSize = (int)((1.0f - fT) * (pExplosion->bBig ? 10.0f : 5.0f)) + 1;
 
-    for (int i = 0; i < fragments; i++) {
-        float ang = i * (2 * PI / fragments) + t * 3.0f;
-        float fx = e->x + cosf(ang) * radius;
-        float fy = e->y + sinf(ang) * radius * 0.7f;
-        int g = (int)(255 * (1.0f - t));
-        SDL_SetRenderDrawColor(r, 255, g, g / 2, 255);
-        SDL_Rect p = { (int)fx, (int)fy, size, size };
-        SDL_RenderFillRect(r, &p);
+    for (int iI = 0; iI < iFragments; iI++) {
+        float fAng = iI * (2 * PI / iFragments) + fT * 3.0f;
+        float fx = pExplosion->fX + cosf(fAng) * fRadius;
+        float fy = pExplosion->fY + sinf(fAng) * fRadius * 0.7f;
+        int iGreen = (int)(255 * (1.0f - fT));
+        SDL_SetRenderDrawColor(pRenderer, 255, iGreen, iGreen / 2, 255);
+        SDL_Rect rectP = { (int)fx, (int)fy, iSize, iSize };
+        SDL_RenderFillRect(pRenderer, &rectP);
     }
 }
 
-static void draw_player_ship(SDL_Renderer *r, float x, float y, SDL_Color color, int scale)
+static void draw_player_ship(SDL_Renderer *pRenderer, float fX, float fY, SDL_Color color, int iScale)
 {
     SDL_Color hi = { 200, 200, 220, 255 };   /* white wings */
     SDL_Color accent = { 224, 0, 0, 255 };   /* red nose */
-    draw_bitmap(r, SPRITE_PLAYER, 13, 16, x, y, scale, color, hi, accent);
+    draw_bitmap(pRenderer, SPRITE_PLAYER, 13, 16, fX, fY, iScale, color, hi, accent);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1466,8 +1466,8 @@ static void draw_player_ship(SDL_Renderer *r, float x, float y, SDL_Color color,
 /* ------------------------------------------------------------------------- */
 
 typedef struct {
-    char ch;
-    unsigned char rows[7];
+    char cCh;
+    unsigned char aRows[7];
 } Glyph;
 
 static const Glyph FONT[] = {
@@ -1513,194 +1513,194 @@ static const Glyph FONT[] = {
     { '.', { 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x04 } },
 };
 
-static const unsigned char *glyph_rows(char ch)
+static const unsigned char *glyph_rows(char cCh)
 {
-    for (size_t i = 0; i < sizeof FONT / sizeof FONT[0]; i++)
-        if (FONT[i].ch == ch)
-            return FONT[i].rows;
+    for (size_t iI = 0; iI < sizeof FONT / sizeof FONT[0]; iI++)
+        if (FONT[iI].cCh == cCh)
+            return FONT[iI].aRows;
     return NULL;
 }
 
-static int text_width(const char *text, int scale)
+static int text_width(const char *sText, int iScale)
 {
-    int n = (int)strlen(text);
-    return n > 0 ? (n * 6 - 1) * scale : 0;
+    int iN = (int)strlen(sText);
+    return iN > 0 ? (iN * 6 - 1) * iScale : 0;
 }
 
-static void draw_text(SDL_Renderer *r, const char *text, int x, int y,
-                      int scale, SDL_Color color)
+static void draw_text(SDL_Renderer *pRenderer, const char *sText, int iX, int iY,
+                      int iScale, SDL_Color color)
 {
-    SDL_SetRenderDrawColor(r, color.r, color.g, color.b, 255);
+    SDL_SetRenderDrawColor(pRenderer, color.r, color.g, color.b, 255);
 
-    for (; *text; text++) {
-        const unsigned char *rows = glyph_rows(*text);
-        if (rows) {
-            for (int j = 0; j < 7; j++) {
-                for (int i = 0; i < 5; i++) {
-                    if (rows[j] & (1 << (4 - i))) {
-                        SDL_Rect p = { x + i * scale, y + j * scale, scale, scale };
-                        SDL_RenderFillRect(r, &p);
+    for (; *sText; sText++) {
+        const unsigned char *aRows = glyph_rows(*sText);
+        if (aRows) {
+            for (int iJ = 0; iJ < 7; iJ++) {
+                for (int iI = 0; iI < 5; iI++) {
+                    if (aRows[iJ] & (1 << (4 - iI))) {
+                        SDL_Rect rectP = { iX + iI * iScale, iY + iJ * iScale, iScale, iScale };
+                        SDL_RenderFillRect(pRenderer, &rectP);
                     }
                 }
             }
         }
-        x += 6 * scale;
+        iX += 6 * iScale;
     }
 }
 
-static void draw_text_centered(SDL_Renderer *r, const char *text, int y,
-                               int scale, SDL_Color color)
+static void draw_text_centered(SDL_Renderer *pRenderer, const char *sText, int iY,
+                               int iScale, SDL_Color color)
 {
-    draw_text(r, text, (SCREEN_WIDTH - text_width(text, scale)) / 2, y,
-              scale, color);
+    draw_text(pRenderer, sText, (SCREEN_WIDTH - text_width(sText, iScale)) / 2, iY,
+              iScale, color);
 }
 
 /* Draws text whose pixels spiral in from a ring around the centre.
  * t = 1 means fully assembled. */
-static void draw_text_spiral(SDL_Renderer *r, const char *text, int y, int scale,
-                             SDL_Color color, float t)
+static void draw_text_spiral(SDL_Renderer *pRenderer, const char *sText, int iY, int iScale,
+                             SDL_Color color, float fT)
 {
-    int x0 = (SCREEN_WIDTH - text_width(text, scale)) / 2;
-    int index = 0;
+    int iX0 = (SCREEN_WIDTH - text_width(sText, iScale)) / 2;
+    int iIndex = 0;
 
-    SDL_SetRenderDrawColor(r, color.r, color.g, color.b, 255);
+    SDL_SetRenderDrawColor(pRenderer, color.r, color.g, color.b, 255);
 
-    for (const char *p = text; *p; p++, x0 += 6 * scale) {
-        const unsigned char *rows = glyph_rows(*p);
-        if (!rows)
+    for (const char *sP = sText; *sP; sP++, iX0 += 6 * iScale) {
+        const unsigned char *aRows = glyph_rows(*sP);
+        if (!aRows)
             continue;
-        for (int j = 0; j < 7; j++) {
-            for (int i = 0; i < 5; i++) {
-                if (!(rows[j] & (1 << (4 - i))))
+        for (int iJ = 0; iJ < 7; iJ++) {
+            for (int iI = 0; iI < 5; iI++) {
+                if (!(aRows[iJ] & (1 << (4 - iI))))
                     continue;
-                float angle = index * 2.39996f; /* golden angle spreads them out */
-                float radius = (200.0f + (index % 10) * 26.0f) * (1.0f - t);
-                float px = x0 + i * scale + radius * cosf(angle + t * 5.0f);
-                float py = y + j * scale + radius * sinf(angle + t * 5.0f);
-                SDL_Rect q = { (int)px, (int)py, scale, scale };
-                SDL_RenderFillRect(r, &q);
-                index++;
+                float fAngle = iIndex * 2.39996f; /* golden angle spreads them out */
+                float fRadius = (200.0f + (iIndex % 10) * 26.0f) * (1.0f - fT);
+                float fPx = iX0 + iI * iScale + fRadius * cosf(fAngle + fT * 5.0f);
+                float fPy = iY + iJ * iScale + fRadius * sinf(fAngle + fT * 5.0f);
+                SDL_Rect rectQ = { (int)fPx, (int)fPy, iScale, iScale };
+                SDL_RenderFillRect(pRenderer, &rectQ);
+                iIndex++;
             }
         }
     }
 }
 
-void renderGame(Game *game)
+void renderGame(Game *pGame)
 {
-    SDL_Renderer *r = game->renderer;
-    Uint32 now = SDL_GetTicks();
+    SDL_Renderer *pRenderer = pGame->pRenderer;
+    Uint32 iNow = SDL_GetTicks();
 
     /* Draw the whole game at its native low resolution */
-    SDL_SetRenderTarget(r, game->target);
-    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-    SDL_RenderClear(r);
+    SDL_SetRenderTarget(pRenderer, pGame->pTarget);
+    SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+    SDL_RenderClear(pRenderer);
 
     /* Static starfield */
-    SDL_SetRenderDrawColor(r, 70, 70, 70, 255);
-    for (int i = 0; i < 60; i++) {
-        SDL_Rect star = { (i * 97) % SCREEN_WIDTH, (i * 53) % SCREEN_HEIGHT, 2, 2 };
-        SDL_RenderFillRect(r, &star);
+    SDL_SetRenderDrawColor(pRenderer, 70, 70, 70, 255);
+    for (int iI = 0; iI < 60; iI++) {
+        SDL_Rect star = { (iI * 97) % SCREEN_WIDTH, (iI * 53) % SCREEN_HEIGHT, 2, 2 };
+        SDL_RenderFillRect(pRenderer, &star);
     }
 
     /* Aliens */
-    for (int i = 0; i < MAX_ALIENS; i++)
-        if (game->aliens[i].active)
-            draw_alien(r, &game->aliens[i], now);
+    for (int iI = 0; iI < MAX_ALIENS; iI++)
+        if (pGame->aAliens[iI].bActive)
+            draw_alien(pRenderer, &pGame->aAliens[iI], iNow);
 
     /* Player ship (blinks while invulnerable in play) */
-    bool blink = game->mode == MODE_PLAY && now < game->invuln_until &&
-                 ((now / 100) % 2) == 1;
-    if (game->player_alive && !blink) {
+    bool blink = pGame->eMode == MODE_PLAY && iNow < pGame->iInvulnUntil &&
+                 ((iNow / 100) % 2) == 1;
+    if (pGame->bPlayerAlive && !blink) {
         SDL_Color ship = { 0, 195, 217, 255 };
-        draw_player_ship(r, game->player_x, PLAYER_Y, ship, 4);
+        draw_player_ship(pRenderer, pGame->fPlayerX, PLAYER_Y, ship, 4);
     }
 
     /* Bullets */
-    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-    for (int i = 0; i < MAX_BULLETS; i++) {
-        Bullet *b = &game->bullets[i];
-        if (b->active) {
-            SDL_Rect p = { (int)b->x, (int)b->y, BULLET_W, BULLET_H };
-            SDL_RenderFillRect(r, &p);
+    SDL_SetRenderDrawColor(pRenderer, 255, 255, 255, 255);
+    for (int iI = 0; iI < MAX_BULLETS; iI++) {
+        Bullet *pBullet = &pGame->aBullets[iI];
+        if (pBullet->bActive) {
+            SDL_Rect rectP = { (int)pBullet->fX, (int)pBullet->fY, BULLET_W, BULLET_H };
+            SDL_RenderFillRect(pRenderer, &rectP);
         }
     }
-    SDL_SetRenderDrawColor(r, 255, 60, 60, 255);
-    for (int i = 0; i < MAX_ENEMY_BULLETS; i++) {
-        Bullet *b = &game->enemy_bullets[i];
-        if (b->active) {
-            SDL_Rect p = { (int)b->x, (int)b->y, BULLET_W, BULLET_H };
-            SDL_RenderFillRect(r, &p);
+    SDL_SetRenderDrawColor(pRenderer, 255, 60, 60, 255);
+    for (int iI = 0; iI < MAX_ENEMY_BULLETS; iI++) {
+        Bullet *pBullet = &pGame->aEnemyBullets[iI];
+        if (pBullet->bActive) {
+            SDL_Rect rectP = { (int)pBullet->fX, (int)pBullet->fY, BULLET_W, BULLET_H };
+            SDL_RenderFillRect(pRenderer, &rectP);
         }
     }
 
     /* Explosions */
-    for (int i = 0; i < MAX_EXPLOSIONS; i++)
-        if (game->explosions[i].active)
-            draw_explosion(r, &game->explosions[i], now);
+    for (int iI = 0; iI < MAX_EXPLOSIONS; iI++)
+        if (pGame->aExplosions[iI].bActive)
+            draw_explosion(pRenderer, &pGame->aExplosions[iI], iNow);
 
     /* On-screen text */
-    char buf[64];
-    bool blink_on = ((now / 500) % 2) == 0;
+    char sBuf[64];
+    bool bBlinkOn = ((iNow / 500) % 2) == 0;
     SDL_Color white = { 235, 235, 235, 255 };
 
-    if (game->mode == MODE_ATTRACT) {
+    if (pGame->eMode == MODE_ATTRACT) {
         SDL_Color yellow = { 255, 225, 80, 255 };
 
         /* Title spirals in; when starting, it spirals back out */
-        float t;
-        if (game->starting) {
-            t = 1.0f - (float)(now - game->mode_timer) / TITLE_OUT_TIME;
+        float fT;
+        if (pGame->bStarting) {
+            fT = 1.0f - (float)(iNow - pGame->iModeTimer) / TITLE_OUT_TIME;
         } else {
-            t = (float)(now - game->title_anim) / GAMEOVER_ANIM_TIME;
+            fT = (float)(iNow - pGame->iTitleAnim) / GAMEOVER_ANIM_TIME;
         }
-        if (t < 0.0f)
-            t = 0.0f;
-        if (t > 1.0f)
-            t = 1.0f;
-        float ease = t * t * (3.0f - 2.0f * t);
+        if (fT < 0.0f)
+            fT = 0.0f;
+        if (fT > 1.0f)
+            fT = 1.0f;
+        float fEase = fT * fT * (3.0f - 2.0f * fT);
 
-        draw_text_spiral(r, "GALAXIAN", 420, 5, yellow, ease);
-        if (t >= 1.0f && blink_on)
-            draw_text_centered(r, "PRESS SPACE TO START", 530, 2, white);
-    } else if (game->mode == MODE_PLAY) {
-        snprintf(buf, sizeof buf, "SCORE %d", game->score);
-        draw_text(r, buf, 8, 8, 2, white);
-        snprintf(buf, sizeof buf, "LIVES %d", game->lives);
-        draw_text(r, buf, SCREEN_WIDTH - text_width(buf, 2) - 8, 8, 2, white);
-        snprintf(buf, sizeof buf, "WAVE %d", game->wave);
-        draw_text(r, buf, (SCREEN_WIDTH - text_width(buf, 2)) / 2, 8, 2, white);
+        draw_text_spiral(pRenderer, "GALAXIAN", 420, 5, yellow, fEase);
+        if (fT >= 1.0f && bBlinkOn)
+            draw_text_centered(pRenderer, "PRESS SPACE TO START", 530, 2, white);
+    } else if (pGame->eMode == MODE_PLAY) {
+        snprintf(sBuf, sizeof sBuf, "SCORE %d", pGame->iScore);
+        draw_text(pRenderer, sBuf, 8, 8, 2, white);
+        snprintf(sBuf, sizeof sBuf, "LIVES %d", pGame->iLives);
+        draw_text(pRenderer, sBuf, SCREEN_WIDTH - text_width(sBuf, 2) - 8, 8, 2, white);
+        snprintf(sBuf, sizeof sBuf, "WAVE %d", pGame->iWave);
+        draw_text(pRenderer, sBuf, (SCREEN_WIDTH - text_width(sBuf, 2)) / 2, 8, 2, white);
 
         /* Spare ships, arcade style, bottom-left */
         SDL_Color icon = { 0, 170, 190, 255 };
-        for (int i = 0; i < game->lives - 1 && i < 8; i++)
-            draw_player_ship(r, 8.0f + i * 16.0f, SCREEN_HEIGHT - 16.0f, icon, 1);
+        for (int iI = 0; iI < pGame->iLives - 1 && iI < 8; iI++)
+            draw_player_ship(pRenderer, 8.0f + iI * 16.0f, SCREEN_HEIGHT - 16.0f, icon, 1);
     } else {
-        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
         SDL_Rect dim = { 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT };
-        SDL_RenderFillRect(r, &dim);
+        SDL_RenderFillRect(pRenderer, &dim);
 
         SDL_Color red = { 255, 60, 60, 255 };
-        Uint32 elapsed = now - game->mode_timer;
-        float t = (float)elapsed / GAMEOVER_ANIM_TIME;
-        if (t > 1.0f)
-            t = 1.0f;
-        float ease = t * t * (3.0f - 2.0f * t);
+        Uint32 iElapsed = iNow - pGame->iModeTimer;
+        float fT = (float)iElapsed / GAMEOVER_ANIM_TIME;
+        if (fT > 1.0f)
+            fT = 1.0f;
+        float fEase = fT * fT * (3.0f - 2.0f * fT);
 
-        draw_text_spiral(r, "GAME OVER", 400, 5, red, ease);
+        draw_text_spiral(pRenderer, "GAME OVER", 400, 5, red, fEase);
 
-        if (t >= 1.0f) {
-            snprintf(buf, sizeof buf, "SCORE %d", game->score);
-            draw_text_centered(r, buf, 500, 2, white);
-            if (blink_on)
-                draw_text_centered(r, "PRESS SPACE", 560, 2, white);
+        if (fT >= 1.0f) {
+            snprintf(sBuf, sizeof sBuf, "SCORE %d", pGame->iScore);
+            draw_text_centered(pRenderer, sBuf, 500, 2, white);
+            if (bBlinkOn)
+                draw_text_centered(pRenderer, "PRESS SPACE", 560, 2, white);
         }
     }
 
-    SDL_SetRenderTarget(r, NULL);
+    SDL_SetRenderTarget(pRenderer, NULL);
 
     /* Scale the frame up to the window, keeping 4:3 (letterboxed) */
     int out_w = 0, out_h = 0;
-    SDL_GetRendererOutputSize(r, &out_w, &out_h);
+    SDL_GetRendererOutputSize(pRenderer, &out_w, &out_h);
     int dst_w = out_w;
     int dst_h = dst_w * SCREEN_HEIGHT / SCREEN_WIDTH;
     if (dst_h > out_h) {
@@ -1709,32 +1709,32 @@ void renderGame(Game *game)
     }
     SDL_Rect dst = { (out_w - dst_w) / 2, (out_h - dst_h) / 2, dst_w, dst_h };
 
-    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-    SDL_RenderClear(r);
-    SDL_RenderCopy(r, game->target, NULL, &dst);
-    SDL_RenderPresent(r);
+    SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+    SDL_RenderClear(pRenderer);
+    SDL_RenderCopy(pRenderer, pGame->pTarget, NULL, &dst);
+    SDL_RenderPresent(pRenderer);
 
     /* Status text in the window title (no font dependency yet) */
-    char title[128];
-    if (game->mode == MODE_ATTRACT)
-        snprintf(title, sizeof title, "Galaxian  -  press Space to start");
-    else if (game->mode == MODE_PLAY)
-        snprintf(title, sizeof title, "Galaxian  Score: %d  Lives: %d  Wave: %d",
-                 game->score, game->lives, game->wave);
+    char sTitle[128];
+    if (pGame->eMode == MODE_ATTRACT)
+        snprintf(sTitle, sizeof sTitle, "Galaxian  -  press Space to start");
+    else if (pGame->eMode == MODE_PLAY)
+        snprintf(sTitle, sizeof sTitle, "Galaxian  Score: %d  Lives: %d  Wave: %d",
+                 pGame->iScore, pGame->iLives, pGame->iWave);
     else
-        snprintf(title, sizeof title, "Galaxian  GAME OVER  Score: %d", game->score);
-    SDL_SetWindowTitle(game->window, title);
+        snprintf(sTitle, sizeof sTitle, "Galaxian  GAME OVER  Score: %d", pGame->iScore);
+    SDL_SetWindowTitle(pGame->pWindow, sTitle);
 }
 
-void cleanupGame(Game *game)
+void cleanupGame(Game *pGame)
 {
-    if (game->audio)
-        SDL_CloseAudioDevice(game->audio);
-    if (game->target)
-        SDL_DestroyTexture(game->target);
-    if (game->renderer)
-        SDL_DestroyRenderer(game->renderer);
-    if (game->window)
-        SDL_DestroyWindow(game->window);
+    if (pGame->iAudio)
+        SDL_CloseAudioDevice(pGame->iAudio);
+    if (pGame->pTarget)
+        SDL_DestroyTexture(pGame->pTarget);
+    if (pGame->pRenderer)
+        SDL_DestroyRenderer(pGame->pRenderer);
+    if (pGame->pWindow)
+        SDL_DestroyWindow(pGame->pWindow);
     SDL_Quit();
 }

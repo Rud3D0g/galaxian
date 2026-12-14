@@ -2,24 +2,24 @@
 
 #include <stdio.h>
 
-int main(int argc, char *argv[])
+int main(int iArgc, char *asArgv[])
 {
-    (void)argc;
-    (void)argv;
+    (void)iArgc;
+    (void)asArgv;
 
-    Game game;
-    if (!initGame(&game)) {
+    Game pGame;
+    if (!initGame(&pGame)) {
         fprintf(stderr, "Failed to initialize Galaxian.\n");
         return 1;
     }
 
-    while (game.running) {
-        handleEvents(&game);
-        updateGame(&game);
-        renderGame(&game);
+    while (pGame.bRunning) {
+        handleEvents(&pGame);
+        updateGame(&pGame);
+        renderGame(&pGame);
         SDL_Delay(16); /* ~60 FPS */
     }
 
-    cleanupGame(&game);
+    cleanupGame(&pGame);
     return 0;
 }
