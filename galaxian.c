@@ -1713,6 +1713,22 @@ static void draw_text_spiral(SDL_Renderer *pRenderer, const char *sText, int iY,
     }
 }
 
+/* Stable title with each character drifting on its own little orbit,
+ * like the aliens bobbing in the swarm. */
+static void draw_title_wobble(SDL_Renderer *pRenderer, const char *sText, int iY,
+                             int iScale, SDL_Color color, Uint32 iNow)
+{
+    int iX = (SCREEN_WIDTH - text_width(sText, iScale)) / 2;
+
+    for (int iI = 0; sText[iI]; iI++) {
+        char sCh[2] = { sText[iI], 0 };
+        float fDy = sinf(iNow * 0.006f + iI * 0.8f) * 4.0f;
+        float fDx = sinf(iNow * 0.004f + iI * 1.3f) * 2.0f;
+        draw_text(pRenderer, sCh, iX + (int)fDx, iY + (int)fDy, iScale, color);
+        iX += 6 * iScale;
+    }
+}
+
 static void draw_text_scaled(SDL_Renderer *pRenderer, const char *sText,
                              float fX, float fY, float fScale, SDL_Color color)
 {
@@ -1915,9 +1931,12 @@ void renderGame(Game *pGame)
             fT = 1.0f;
         float fEase = fT * fT * (3.0f - 2.0f * fT);
 
-        draw_text_spiral(pRenderer, "GALAXIAN", 420, 5, yellow, fEase);
+        if (fT < 1.0f)
+            draw_text_spiral(pRenderer, "GALAXIAN", 420, 8, yellow, fEase);
+        else
+            draw_title_wobble(pRenderer, "GALAXIAN", 420, 8, yellow, iNow);
         if (fT >= 1.0f && bBlinkOn)
-            draw_text_centered(pRenderer, "PRESS SPACE TO START", 530, 2, white);
+            draw_text_centered(pRenderer, "PRESS SPACE TO START", 560, 2, white);
     } else if (pGame->eMode == MODE_PLAY) {
         snprintf(sBuf, sizeof sBuf, "SCORE %d", pGame->iScore);
         draw_text(pRenderer, sBuf, 8, 8, 2, white);
