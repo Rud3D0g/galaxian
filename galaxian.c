@@ -42,6 +42,8 @@
 #define GAMEOVER_TIME 5000
 #define GAMEOVER_ANIM_TIME 1300
 #define TITLE_OUT_TIME 700
+#define ATTRACT_DEMO_TIME 12000
+#define ATTRACT_TABLE_TIME 6000
 #define INVULN_TIME 2000
 
 /* ------------------------------------------------------------------------- */
@@ -213,9 +215,9 @@ static const Note SOUND_GAME_START[] = {
     { 4000, 1 }, { 3765, 1 }, { 3368, 1 }, { 3000, 1 }, { 2667, 1 }, { 2526, 1 },
     { 2233, 1 }, { 2000, 1 }, { 1882, 1 }, { 1684, 1 }, { 1500, 1 }, { 750, 4 },
     { 1000, 4 }, { 750, 4 }, { 1000, 4 }, { 1263, 4 }, { 1000, 4 }, { 1263, 4 },
-    { 1500, 4 }, { 1263, 4 }, { 1500, 4 }, { 2000, 8 }, { 8000, 8 }, { 750, 4 },
+    { 1500, 4 }, { 1263, 4 }, { 1500, 4 }, { 2000, 8 }, { 0, 8 }, { 750, 4 },
     { 1000, 4 }, { 750, 4 }, { 1000, 4 }, { 1263, 4 }, { 1000, 4 }, { 1263, 4 },
-    { 1500, 4 }, { 1263, 4 }, { 1500, 4 }, { 2000, 8 }, { 8000, 8 }, { 1263, 4 },
+    { 1500, 4 }, { 1263, 4 }, { 1500, 4 }, { 2000, 8 }, { 0, 8 }, { 1263, 4 },
     { 1123, 2 }, { 1193, 2 }, { 1123, 2 }, { 1193, 2 }, { 1123, 2 }, { 1193, 2 },
     { 1123, 2 }, { 1193, 2 }, { 1123, 2 }, { 1193, 2 }, { 1123, 2 }, { 1193, 2 },
     { 1123, 2 }, { 1193, 2 }, { 1123, 2 }, { 1193, 2 }, { 1000, 1 }, { 1123, 1 },
@@ -239,12 +241,12 @@ static const Note SOUND_ALIEN_DEATH[] = {
 
 static const Note SOUND_FLAGSHIP_DEATH[] = {
     { 1000, 1 }, { 946, 1 }, { 842, 1 }, { 750, 1 }, { 842, 1 }, { 1000, 1 },
-    { 1123, 1 }, { 1263, 1 }, { 1333, 1 }, { 1500, 1 }, { 1587, 1 }, { 8000, 2 },
+    { 1123, 1 }, { 1263, 1 }, { 1333, 1 }, { 1500, 1 }, { 1587, 1 }, { 0, 2 },
     { 1500, 1 }, { 1333, 1 }, { 1263, 1 }, { 1123, 1 }, { 1000, 1 }, { 1123, 1 },
     { 1333, 1 }, { 1500, 1 }, { 1684, 1 }, { 1882, 1 }, { 2000, 1 }, { 2110, 1 },
-    { 8000, 2 }, { 2000, 1 }, { 1882, 1 }, { 1684, 1 }, { 1500, 1 }, { 1684, 1 },
+    { 0, 2 }, { 2000, 1 }, { 1882, 1 }, { 1684, 1 }, { 1500, 1 }, { 1684, 1 },
     { 2000, 1 }, { 2233, 1 }, { 2526, 1 }, { 2667, 1 }, { 3000, 1 }, { 3200, 1 },
-    { 8000, 2 }, { 3000, 1 }, { 2667, 1 }, { 2526, 1 }, { 2233, 1 }, { 2000, 1 },
+    { 0, 2 }, { 3000, 1 }, { 2667, 1 }, { 2526, 1 }, { 2233, 1 }, { 2000, 1 },
     { 2233, 1 }, { 2667, 1 }, { 3000, 1 }, { 3368, 1 }, { 3765, 1 }, { 4000, 1 },
     { 4267, 1 }, { 3556, 2 },
 };
@@ -285,6 +287,17 @@ static void update_melody(Game *pGame, Uint32 iNow)
     const Note *pNote = &melody_notes[iMelodyIndex++];
     float fDur = pNote->iFrames / 60.6f;
 
+    /* Pitch value 255 is ultrasonic on the real hardware: a rest */
+    if (pNote->iFreq == 0) {
+        if (pGame->iAudio) {
+            SDL_LockAudioDevice(pGame->iAudio);
+            pGame->aVoices[0].bActive = false;
+            SDL_UnlockAudioDevice(pGame->iAudio);
+        }
+        iMelodyNext = iNow + (Uint32)(fDur * 1000.0f);
+        return;
+    }
+
     if (pGame->iAudio) {
         SDL_LockAudioDevice(pGame->iAudio);
         Voice *pVoice = &pGame->aVoices[0];
@@ -320,10 +333,12 @@ static void update_siren(Game *pGame)
 
     if (pGame->eMode == MODE_PLAY) {
         float fProgress = -1.0f;
-        for (int iI = 0; iI < MAX_ALIENS; iI++) {
-            const Alien *pAlien = &pGame->aAliens[iI];
-            if (pAlien->bActive && pAlien->bDiving && pAlien->fDiveT > fProgress)
-                fProgress = pAlien->fDiveT;
+        if (!bIntroPlaying) {
+            for (int iI = 0; iI < MAX_ALIENS; iI++) {
+                const Alien *pAlien = &pGame->aAliens[iI];
+                if (pAlien->bActive && pAlien->bDiving && pAlien->fDiveT > fProgress)
+                    fProgress = pAlien->fDiveT;
+            }
         }
         if (fProgress >= 0.0f) {
             if (fProgress > 1.0f)
@@ -486,6 +501,37 @@ static void spawn_enemy_bullet(Game *pGame, float fX, float fY)
 /*  Game state setup                                                         */
 /* ------------------------------------------------------------------------- */
 
+static void init_starfield(Game *pGame)
+{
+    static const SDL_Color star_colors[] = {
+        { 255, 255, 255, 255 }, /* white */
+        { 120, 160, 255, 255 }, /* blue */
+        { 255, 110, 110, 255 }, /* red */
+        { 255, 225, 110, 255 }, /* yellow */
+    };
+
+    for (int iI = 0; iI < MAX_STARS; iI++) {
+        Star *pStar = &pGame->aStars[iI];
+        pStar->fX = (float)(rand() % SCREEN_WIDTH);
+        pStar->fY = (float)(rand() % SCREEN_HEIGHT);
+        pStar->fSpeed = 6.0f + (float)(rand() % 20);
+        pStar->iSize = 1 + rand() % 3;
+        pStar->color = star_colors[rand() % 4];
+    }
+}
+
+static void update_starfield(Game *pGame, float fDt)
+{
+    for (int iI = 0; iI < MAX_STARS; iI++) {
+        Star *pStar = &pGame->aStars[iI];
+        pStar->fY += pStar->fSpeed * fDt;
+        if (pStar->fY > SCREEN_HEIGHT) {
+            pStar->fY = -(float)pStar->iSize;
+            pStar->fX = (float)(rand() % SCREEN_WIDTH);
+        }
+    }
+}
+
 static void spawn_formation(Game *pGame)
 {
     memset(pGame->aAliens, 0, sizeof pGame->aAliens);
@@ -535,6 +581,8 @@ static void enter_attract(Game *pGame)
     pGame->iNextDive = SDL_GetTicks() + 1000;
     pGame->iTitleAnim = SDL_GetTicks();
     pGame->bStarting = false;
+    pGame->bShowHighScores = false;
+    pGame->iAttractTimer = SDL_GetTicks();
 }
 
 static void start_game(Game *pGame)
@@ -553,6 +601,107 @@ static void start_game(Game *pGame)
     pGame->iNextDive = SDL_GetTicks() + 2000;
     play_sequence(SOUND_GAME_START, SOUND_GAME_START_COUNT, 0.18f);
     bIntroPlaying = true;
+}
+
+/* ------------------------------------------------------------------------- */
+/*  High scores                                                              */
+/* ------------------------------------------------------------------------- */
+
+static void highscore_path(char *sPath, size_t iSize)
+{
+    char *sPref = SDL_GetPrefPath("rud3d0g", "galaxian");
+    if (sPref) {
+        snprintf(sPath, iSize, "%shighscores.dat", sPref);
+        SDL_free(sPref);
+    } else {
+        snprintf(sPath, iSize, "highscores.dat");
+    }
+}
+
+static void save_highscores(const Game *pGame)
+{
+    char sPath[512];
+    highscore_path(sPath, sizeof sPath);
+
+    FILE *pFile = fopen(sPath, "w");
+    if (!pFile)
+        return;
+
+    for (int iI = 0; iI < MAX_HIGHSCORES; iI++)
+        fprintf(pFile, "%s %d\n", pGame->aHighScores[iI].sInitials,
+                pGame->aHighScores[iI].iScore);
+    fclose(pFile);
+}
+
+static void load_highscores(Game *pGame)
+{
+    static const HighScore defaults[] = {
+        { "NAM", 20000 }, { "GAL", 15000 }, { "ZAP", 10000 },
+        { "ACE", 5000 }, { "SUB", 2500 },
+    };
+
+    for (int iI = 0; iI < MAX_HIGHSCORES; iI++) {
+        snprintf(pGame->aHighScores[iI].sInitials, 4, "---");
+        pGame->aHighScores[iI].iScore = 0;
+    }
+    for (int iI = 0; iI < (int)(sizeof defaults / sizeof defaults[0]); iI++)
+        pGame->aHighScores[iI] = defaults[iI];
+
+    char sPath[512];
+    highscore_path(sPath, sizeof sPath);
+
+    FILE *pFile = fopen(sPath, "r");
+    if (!pFile)
+        return;
+
+    for (int iI = 0; iI < MAX_HIGHSCORES; iI++) {
+        char sInit[8];
+        int iVal;
+        if (fscanf(pFile, "%7s %d", sInit, &iVal) != 2)
+            break;
+        snprintf(pGame->aHighScores[iI].sInitials, 4, "%.3s", sInit);
+        pGame->aHighScores[iI].iScore = iVal;
+    }
+    fclose(pFile);
+}
+
+static bool score_qualifies(const Game *pGame)
+{
+    return pGame->iScore > 0 &&
+           pGame->iScore > pGame->aHighScores[MAX_HIGHSCORES - 1].iScore;
+}
+
+static void insert_highscore(Game *pGame, const char *sInitials, int iScore)
+{
+    int iPos = MAX_HIGHSCORES - 1;
+    while (iPos > 0 && pGame->aHighScores[iPos - 1].iScore < iScore)
+        iPos--;
+
+    for (int iI = MAX_HIGHSCORES - 1; iI > iPos; iI--)
+        pGame->aHighScores[iI] = pGame->aHighScores[iI - 1];
+
+    snprintf(pGame->aHighScores[iPos].sInitials, 4, "%s", sInitials);
+    pGame->aHighScores[iPos].iScore = iScore;
+    save_highscores(pGame);
+}
+
+static void start_initials(Game *pGame)
+{
+    pGame->eMode = MODE_INITIALS;
+    pGame->sInitials[0] = 'A';
+    pGame->sInitials[1] = 'A';
+    pGame->sInitials[2] = 'A';
+    pGame->sInitials[3] = 0;
+    pGame->iInitialSlot = 0;
+    pGame->iLetter = 0;
+}
+
+static void leave_gameover(Game *pGame)
+{
+    if (score_qualifies(pGame))
+        start_initials(pGame);
+    else
+        enter_attract(pGame);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1075,6 +1224,7 @@ bool initGame(Game *pGame)
 {
     memset(pGame, 0, sizeof *pGame);
     srand((unsigned)time(NULL));
+    init_starfield(pGame);
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
@@ -1173,6 +1323,7 @@ bool initGame(Game *pGame)
         SDL_PauseAudioDevice(pGame->iAudio, 0);
 
     pGame->bRunning = true;
+    load_highscores(pGame);
     enter_attract(pGame);
     return true;
 }
@@ -1223,7 +1374,24 @@ void handleEvents(Game *pGame)
                 }
             } else if (pGame->eMode == MODE_GAMEOVER) {
                 if (eSc == SDL_SCANCODE_SPACE || eSc == SDL_SCANCODE_RETURN)
-                    enter_attract(pGame);
+                    leave_gameover(pGame);
+            } else if (pGame->eMode == MODE_INITIALS) {
+                if (eSc == SDL_SCANCODE_LEFT) {
+                    pGame->iLetter = (pGame->iLetter + 25) % 26;
+                } else if (eSc == SDL_SCANCODE_RIGHT) {
+                    pGame->iLetter = (pGame->iLetter + 1) % 26;
+                } else if (eSc == SDL_SCANCODE_SPACE || eSc == SDL_SCANCODE_RETURN) {
+                    pGame->sInitials[pGame->iInitialSlot] =
+                        (char)('A' + pGame->iLetter);
+                    pGame->iInitialSlot++;
+                    if (pGame->iInitialSlot >= 3) {
+                        insert_highscore(pGame, pGame->sInitials, pGame->iScore);
+                        enter_attract(pGame);
+                    }
+                } else if (eSc == SDL_SCANCODE_BACKSPACE &&
+                           pGame->iInitialSlot > 0) {
+                    pGame->iInitialSlot--;
+                }
             }
         }
     }
@@ -1238,8 +1406,19 @@ void updateGame(Game *pGame)
         fDt = 0.05f;
     iLast = iNow;
 
+    update_starfield(pGame, fDt);
+
     if (pGame->eMode == MODE_GAMEOVER && iNow - pGame->iModeTimer > GAMEOVER_TIME)
-        enter_attract(pGame);
+        leave_gameover(pGame);
+
+    /* Attract mode alternates between the demo and the high score table */
+    if (pGame->eMode == MODE_ATTRACT) {
+        Uint32 iPeriod = pGame->bShowHighScores ? ATTRACT_TABLE_TIME : ATTRACT_DEMO_TIME;
+        if (iNow - pGame->iAttractTimer > iPeriod) {
+            pGame->bShowHighScores = !pGame->bShowHighScores;
+            pGame->iAttractTimer = iNow;
+        }
+    }
 
     /* Let the title spin out before the game begins */
     if (pGame->eMode == MODE_ATTRACT && pGame->bStarting &&
@@ -1520,6 +1699,70 @@ static void draw_text_spiral(SDL_Renderer *pRenderer, const char *sText, int iY,
     }
 }
 
+static void draw_highscore_table(SDL_Renderer *pRenderer, const Game *pGame)
+{
+    SDL_Color yellow = { 255, 225, 80, 255 };
+    SDL_Color white = { 235, 235, 235, 255 };
+    SDL_Color dim = { 130, 130, 130, 255 };
+
+    draw_text_centered(pRenderer, "HIGH SCORES", 140, 4, yellow);
+
+    char sBuf[32];
+    for (int iI = 0; iI < MAX_HIGHSCORES; iI++) {
+        const HighScore *pEntry = &pGame->aHighScores[iI];
+        if (pEntry->iScore > 0)
+            snprintf(sBuf, sizeof sBuf, "%d %d %s", iI + 1, pEntry->iScore,
+                     pEntry->sInitials);
+        else
+            snprintf(sBuf, sizeof sBuf, "%d ---- ---", iI + 1);
+        draw_text_centered(pRenderer, sBuf, 250 + iI * 58, 2,
+                           pEntry->iScore > 0 ? white : dim);
+    }
+}
+
+static void draw_initials_screen(SDL_Renderer *pRenderer, const Game *pGame, Uint32 iNow)
+{
+    SDL_Color yellow = { 255, 225, 80, 255 };
+    SDL_Color white = { 235, 235, 235, 255 };
+
+    draw_text_centered(pRenderer, "NEW HIGH SCORE", 100, 3, yellow);
+
+    char sBuf[32];
+    snprintf(sBuf, sizeof sBuf, "SCORE %d", pGame->iScore);
+    draw_text_centered(pRenderer, sBuf, 170, 3, white);
+
+    /* Letter ring: the letter at the top is the selected one */
+    float fCx = SCREEN_WIDTH / 2.0f;
+    float fCy = 520.0f;
+    float fRadius = 230.0f;
+    for (int iL = 0; iL < 26; iL++) {
+        float fAngle = -PI / 2.0f + (iL - pGame->iLetter) * (2.0f * PI / 26.0f);
+        int iScale = (iL == pGame->iLetter) ? 4 : 2;
+        char sCh[2] = { (char)('A' + iL), 0 };
+        int iX = (int)(fCx + cosf(fAngle) * fRadius) - text_width(sCh, iScale) / 2;
+        int iY = (int)(fCy + sinf(fAngle) * fRadius) - 3 * iScale;
+        draw_text(pRenderer, sCh, iX, iY, iScale,
+                  iL == pGame->iLetter ? yellow : white);
+    }
+
+    /* The three initials being entered */
+    for (int iS = 0; iS < 3; iS++) {
+        char cShow;
+        bool bCurrent = iS == pGame->iInitialSlot;
+        if (iS < pGame->iInitialSlot)
+            cShow = pGame->sInitials[iS];
+        else if (bCurrent && ((iNow / 250) % 2) == 0)
+            cShow = (char)('A' + pGame->iLetter);
+        else
+            cShow = '-';
+        char sCh[2] = { cShow, 0 };
+        draw_text(pRenderer, sCh, SCREEN_WIDTH / 2 - 90 + iS * 70, 840, 5,
+                  bCurrent ? yellow : white);
+    }
+
+    draw_text_centered(pRenderer, "ARROWS TO SPIN  SPACE TO SELECT", 950, 2, white);
+}
+
 void renderGame(Game *pGame)
 {
     SDL_Renderer *pRenderer = pGame->pRenderer;
@@ -1530,11 +1773,13 @@ void renderGame(Game *pGame)
     SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
     SDL_RenderClear(pRenderer);
 
-    /* Static starfield */
-    SDL_SetRenderDrawColor(pRenderer, 70, 70, 70, 255);
-    for (int iI = 0; iI < 60; iI++) {
-        SDL_Rect star = { (iI * 97) % SCREEN_WIDTH, (iI * 53) % SCREEN_HEIGHT, 2, 2 };
-        SDL_RenderFillRect(pRenderer, &star);
+    /* Scrolling starfield */
+    for (int iI = 0; iI < MAX_STARS; iI++) {
+        const Star *pStar = &pGame->aStars[iI];
+        SDL_SetRenderDrawColor(pRenderer, pStar->color.r, pStar->color.g,
+                               pStar->color.b, 255);
+        SDL_Rect starRect = { (int)pStar->fX, (int)pStar->fY, pStar->iSize, pStar->iSize };
+        SDL_RenderFillRect(pRenderer, &starRect);
     }
 
     /* Aliens */
@@ -1578,7 +1823,15 @@ void renderGame(Game *pGame)
     bool bBlinkOn = ((iNow / 500) % 2) == 0;
     SDL_Color white = { 235, 235, 235, 255 };
 
-    if (pGame->eMode == MODE_ATTRACT) {
+    if (pGame->eMode == MODE_ATTRACT && pGame->bShowHighScores) {
+        SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+        SDL_Rect dim = { 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT };
+        SDL_RenderFillRect(pRenderer, &dim);
+
+        draw_highscore_table(pRenderer, pGame);
+        if (bBlinkOn)
+            draw_text_centered(pRenderer, "PRESS SPACE TO START", 950, 2, white);
+    } else if (pGame->eMode == MODE_ATTRACT) {
         SDL_Color yellow = { 255, 225, 80, 255 };
 
         /* Title spirals in; when starting, it spirals back out */
@@ -1609,6 +1862,12 @@ void renderGame(Game *pGame)
         SDL_Color icon = { 0, 170, 190, 255 };
         for (int iI = 0; iI < pGame->iLives - 1 && iI < 8; iI++)
             draw_player_ship(pRenderer, 8.0f + iI * 16.0f, SCREEN_HEIGHT - 16.0f, icon, 1);
+    } else if (pGame->eMode == MODE_INITIALS) {
+        SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
+        SDL_Rect dim = { 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT };
+        SDL_RenderFillRect(pRenderer, &dim);
+
+        draw_initials_screen(pRenderer, pGame, iNow);
     } else {
         SDL_SetRenderDrawColor(pRenderer, 0, 0, 0, 255);
         SDL_Rect dim = { 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT };
@@ -1656,6 +1915,9 @@ void renderGame(Game *pGame)
     else if (pGame->eMode == MODE_PLAY)
         snprintf(sTitle, sizeof sTitle, "Galaxian  Score: %d  Lives: %d  Wave: %d",
                  pGame->iScore, pGame->iLives, pGame->iWave);
+    else if (pGame->eMode == MODE_INITIALS)
+        snprintf(sTitle, sizeof sTitle, "Galaxian  -  NEW HIGH SCORE  %d",
+                 pGame->iScore);
     else
         snprintf(sTitle, sizeof sTitle, "Galaxian  GAME OVER  Score: %d", pGame->iScore);
     SDL_SetWindowTitle(pGame->pWindow, sTitle);
